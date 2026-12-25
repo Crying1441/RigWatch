@@ -10,12 +10,16 @@ namespace RigWatch.Core.Sensors;
 /// <param name="DedicatedGb">VRAM on the card.</param>
 /// <param name="SharedGb">System RAM the program uses through the GPU driver.</param>
 /// <param name="LoadPct">GPU load, or null when the driver can't attribute it.</param>
-/// <param name="IsLlm">The program is one of the LLM runtimes from Settings.</param>
-public sealed record GpuProcess(int Pid, string Name, double DedicatedGb, double SharedGb, double? LoadPct, bool IsLlm);
+/// <param name="Harness">The LLM app the program belongs to, or null.</param>
+public sealed record GpuProcess(int Pid, string Name, double DedicatedGb, double SharedGb, double? LoadPct, string? Harness)
+{
+    public bool IsLlm => Harness != null;
+}
 
 /// <summary>
 /// Splits GPU memory by program using the same Windows counters as Task Manager (NVML can't on Windows), and
-/// derives how much belongs to LLM runtimes. Must run after <see cref="NvmlSource"/>, whose totals it uses.
+/// derives how much belongs to LLM runtimes. On AMD and Intel GPUs the counters also supply load by program and any
+/// totals the driver didn't. Must run after the sources that read the card itself.
 /// </summary>
 public sealed partial class GpuProcessSource : ISensorSource
 {
@@ -33,22 +37,27 @@ public sealed partial class GpuProcessSource : ISensorSource
     // The desktop compositor is charged for every window's surfaces, which their own programs already report.
     private static readonly HashSet<string> DoubleCounted = new(StringComparer.OrdinalIgnoreCase) { "dwm" };
 
-    private readonly NvmlSource _nvml;
-    private readonly Func<string, bool> _isLlm;
+    private readonly Func<IReadOnlyDictionary<int, double>?>? _driverLoad;
+    private readonly Func<int, string?> _harnessOf;
+    private readonly GpuAdapter? _adapter;
+    private readonly bool _unified;
     private readonly Dictionary<int, string> _names = new();
     private readonly List<SensorInfo> _sensors = new();
-    private readonly string? _luid;
-    private IntPtr _query, _dedicated, _shared, _adapterShared;
+    private IntPtr _query, _dedicated, _shared, _adapterDedicated, _adapterShared, _engines;
 
-    public GpuProcessSource(NvmlSource nvml, Func<string, bool> isLlm)
+    /// <param name="hardware">Name of the main GPU, or null when there is none.</param>
+    /// <param name="adapter">Its Windows adapter, when known.</param>
+    /// <param name="driverLoad">Load by process id from the driver. Null means Windows' engine counters are used.</param>
+    /// <param name="harnessOf">The LLM app a process id belongs to, or null.</param>
+    public GpuProcessSource(string? hardware, GpuAdapter? adapter, Func<IReadOnlyDictionary<int, double>?>? driverLoad, Func<int, string?> harnessOf)
     {
-        _nvml = nvml;
-        _isLlm = isLlm;
-        if (!nvml.IsAvailable)
+        _driverLoad = driverLoad;
+        _harnessOf = harnessOf;
+        _adapter = adapter;
+        _unified = adapter?.IsIntegrated == true;
+        if (hardware == null)
             return;
 
-        var hw = nvml.DeviceNames[0];
-        _luid = DxgiAdapters.FindLuid(hw);
         if (Pdh.PdhOpenQueryW(null, IntPtr.Zero, out _query) != 0)
         {
             _query = IntPtr.Zero;
@@ -61,11 +70,25 @@ public sealed partial class GpuProcessSource : ISensorSource
             Close();
             return;
         }
+        // There are hundreds of engine counters, so they are only read when the driver has nothing better.
+        if (driverLoad == null)
+        {
+            if (Pdh.PdhAddEnglishCounterW(_query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out _engines) != 0)
+                _engines = IntPtr.Zero;
+            if (Pdh.PdhAddEnglishCounterW(_query, @"\GPU Adapter Memory(*)\Dedicated Usage", IntPtr.Zero, out _adapterDedicated) != 0)
+                _adapterDedicated = IntPtr.Zero;
+            var memory = _unified ? "GPU memory" : "VRAM";
+            _sensors.Add(new SensorInfo(SensorKeys.GpuLoadCore, "GPU utilization", "%", hardware, SensorCategory.Load));
+            _sensors.Add(new SensorInfo(SensorKeys.GpuVramUsed, $"{memory} used", "GB", hardware, SensorCategory.Memory));
+            _sensors.Add(new SensorInfo(SensorKeys.GpuVramFree, $"{memory} free", "GB", hardware, SensorCategory.Memory));
+            _sensors.Add(new SensorInfo(SensorKeys.GpuVramTotal, $"{memory} total", "GB", hardware, SensorCategory.Info));
+            _sensors.Add(new SensorInfo(SensorKeys.GpuVramPct, $"{memory} used", "%", hardware, SensorCategory.Memory));
+        }
 
-        _sensors.Add(new SensorInfo(SensorKeys.GpuVramLlm, "VRAM held by LLMs", "GB", hw, SensorCategory.Memory));
-        _sensors.Add(new SensorInfo(SensorKeys.GpuVramShared, "Shared GPU memory", "GB", hw, SensorCategory.Memory));
-        _sensors.Add(new SensorInfo(SensorKeys.GpuVramSpill, "Model overflow to RAM", "GB", hw, SensorCategory.Memory));
-        _sensors.Add(new SensorInfo(SensorKeys.GpuLoadLlm, "GPU used by LLMs", "%", hw, SensorCategory.Load));
+        _sensors.Add(new SensorInfo(SensorKeys.GpuVramLlm, "VRAM held by LLMs", "GB", hardware, SensorCategory.Memory));
+        _sensors.Add(new SensorInfo(SensorKeys.GpuVramShared, "Shared GPU memory", "GB", hardware, SensorCategory.Memory));
+        _sensors.Add(new SensorInfo(SensorKeys.GpuVramSpill, "Model overflow to RAM", "GB", hardware, SensorCategory.Memory));
+        _sensors.Add(new SensorInfo(SensorKeys.GpuLoadLlm, "GPU used by LLMs", "%", hardware, SensorCategory.Load));
     }
 
     public string Name => "GPU memory by program";
@@ -79,6 +102,23 @@ public sealed partial class GpuProcessSource : ISensorSource
         if (_query == IntPtr.Zero || Pdh.PdhCollectQueryData(_query) != 0)
             return;
 
+        IReadOnlyDictionary<int, double>? loads;
+        if (_driverLoad != null)
+        {
+            loads = _driverLoad();
+        }
+        else
+        {
+            var engines = _engines == IntPtr.Zero ? new() : Pdh.ReadArray(_engines).Where(v => OnThisGpu(v.Instance)).ToList();
+            // The first read has nothing to compare with yet and comes back empty.
+            loads = null;
+            if (engines.Count > 0)
+            {
+                loads = LoadByProcess(engines, out var total);
+                values.Put(SensorKeys.GpuLoadCore, total);
+            }
+        }
+
         var shared = Pdh.ReadArray(_shared).Where(v => OnThisGpu(v.Instance)).ToLookup(v => PidOf(v.Instance), v => v.Value);
         var list = new List<GpuProcess>();
         foreach (var group in Pdh.ReadArray(_dedicated).Where(v => OnThisGpu(v.Instance)).GroupBy(v => PidOf(v.Instance)))
@@ -88,8 +128,11 @@ public sealed partial class GpuProcessSource : ISensorSource
             var name = NameOf(pid);
             if (name == null || DoubleCounted.Contains(name))
                 continue;
-            double? load = _nvml.ProcessLoad is { } loads ? loads.GetValueOrDefault(pid) : null;
-            list.Add(new GpuProcess(pid, name, group.Sum(v => v.Value) / Gb, shared[pid].Sum() / Gb, load, _isLlm(name)));
+            var (own, borrowed) = (group.Sum(v => v.Value) / Gb, shared[pid].Sum() / Gb);
+            // An integrated GPU keeps everything in RAM, so what it borrows is its normal memory.
+            if (_unified)
+                (own, borrowed) = (own + borrowed, 0);
+            list.Add(new GpuProcess(pid, name, own, borrowed, loads?.GetValueOrDefault(pid), _harnessOf(pid)));
         }
 
         var alive = list.Select(p => p.Pid).ToHashSet();
@@ -97,23 +140,70 @@ public sealed partial class GpuProcessSource : ISensorSource
             _names.Remove(gone);
 
         Processes = list.OrderByDescending(p => p.DedicatedGb).ToList();
-        values.Put(SensorKeys.GpuVramShared, Pdh.ReadArray(_adapterShared).Where(v => OnThisGpu(v.Instance)).Sum(v => v.Value) / Gb);
+        var adapterShared = Pdh.ReadArray(_adapterShared).Where(v => OnThisGpu(v.Instance)).Sum(v => v.Value) / Gb;
+        values.Put(SensorKeys.GpuVramShared, adapterShared);
+        if (_driverLoad == null && _adapter is { } adapter && _adapterDedicated != IntPtr.Zero)
+        {
+            var dedicated = Pdh.ReadArray(_adapterDedicated).Where(v => OnThisGpu(v.Instance)).Sum(v => v.Value) / Gb;
+            AddMemoryTotals(_unified ? dedicated + adapterShared : dedicated, adapter.UsableGb, values);
+        }
         AddLlmReadings(Processes, values);
+    }
+
+    /// <summary>
+    /// A GPU has separate engines (3D, compute, copy, video) that each reach 100%. Like Task Manager, a program's
+    /// load is its busiest engine, and the GPU's load is its busiest engine across all programs.
+    /// </summary>
+    internal static Dictionary<int, double> LoadByProcess(IEnumerable<(string Instance, double Value)> engines, out double total)
+    {
+        var byProcess = new Dictionary<int, double>();
+        var byEngine = new Dictionary<string, double>();
+        foreach (var (instance, value) in engines)
+        {
+            if (PidOf(instance) is not { } pid)
+                continue;
+            byProcess[pid] = Math.Max(byProcess.GetValueOrDefault(pid), Math.Min(100, value));
+            var engine = instance[(instance.IndexOf("_luid", StringComparison.OrdinalIgnoreCase) is >= 0 and var at ? at : 0)..];
+            byEngine[engine] = byEngine.GetValueOrDefault(engine) + value;
+        }
+        total = byEngine.Count == 0 ? 0 : Math.Min(100, byEngine.Values.Max());
+        return byProcess;
+    }
+
+    /// <summary>Fills in the memory readings the card's own driver didn't give.</summary>
+    internal static void AddMemoryTotals(double usedGb, double totalGb, IDictionary<string, double> values)
+    {
+        // Mixing one source's "used" with another's "total" could show more than 100%.
+        if (totalGb <= 0 || values.ContainsKey(SensorKeys.GpuVramUsed))
+            return;
+        values.Put(SensorKeys.GpuVramUsed, usedGb);
+        values.Put(SensorKeys.GpuVramTotal, totalGb);
+        values.Put(SensorKeys.GpuVramFree, Math.Max(0, totalGb - usedGb));
+        values.Put(SensorKeys.GpuVramPct, Math.Min(100, usedGb / totalGb * 100));
     }
 
     internal static void AddLlmReadings(IReadOnlyList<GpuProcess> processes, IDictionary<string, double> values)
     {
-        var engines = processes.Where(p => p.IsLlm && p.DedicatedGb >= EngineMinGb).ToList();
+        var engines = Engines(processes).ToList();
         values.Put(SensorKeys.GpuVramLlm, engines.Sum(p => p.DedicatedGb));
 
         var full = values.TryGetValue(SensorKeys.GpuVramPct, out var pct) && pct >= SpillVramPct;
-        values.Put(SensorKeys.GpuVramSpill, full ? engines.Sum(p => p.SharedGb) : 0);
+        values.Put(SensorKeys.GpuVramSpill, full ? engines.Where(p => !Sessions.Harness.KeepsModelInRam(p.Harness)).Sum(p => p.SharedGb) : 0);
 
         if (processes.All(p => p.LoadPct != null))
             values.Put(SensorKeys.GpuLoadLlm, Math.Min(100, engines.Sum(p => p.LoadPct ?? 0)));
     }
 
-    private bool OnThisGpu(string instance) => _luid == null || instance.Contains(_luid, StringComparison.OrdinalIgnoreCase);
+    private static IEnumerable<GpuProcess> Engines(IEnumerable<GpuProcess> processes) =>
+        processes.Where(p => p.IsLlm && p.DedicatedGb >= EngineMinGb);
+
+    /// <summary>The LLM app doing the most work on the GPU, or holding the most memory when none is working.</summary>
+    internal static string? ActiveHarness(IReadOnlyList<GpuProcess> processes) =>
+        Engines(processes).GroupBy(p => p.Harness)
+            .OrderByDescending(g => Math.Round(g.Sum(p => p.LoadPct ?? 0))).ThenByDescending(g => g.Sum(p => p.DedicatedGb))
+            .FirstOrDefault()?.Key;
+
+    private bool OnThisGpu(string instance) => _adapter == null || instance.Contains(_adapter.Luid, StringComparison.OrdinalIgnoreCase);
 
     internal static int? PidOf(string instance) =>
         PidPattern().Match(instance) is { Success: true } m && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var pid)
@@ -193,65 +283,4 @@ public sealed partial class GpuProcessSource : ISensorSource
             }
         }
     }
-}
-
-/// <summary>Finds the id Windows uses for a graphics adapter, so counters from an integrated GPU aren't mixed in.</summary>
-internal static unsafe class DxgiAdapters
-{
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AdapterDesc1
-    {
-        public fixed char Description[128];
-        public uint VendorId, DeviceId, SubSysId, Revision;
-        public nuint DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
-        public uint LuidLow;
-        public int LuidHigh;
-        public uint Flags;
-    }
-
-    [DllImport("dxgi.dll")]
-    private static extern int CreateDXGIFactory1(in Guid iid, out IntPtr factory);
-
-    /// <summary>The adapter's id as written in counter instance names, or null if it can't be determined.</summary>
-    public static string? FindLuid(string adapterName)
-    {
-        try
-        {
-            var iid = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); // IDXGIFactory1
-            if (CreateDXGIFactory1(in iid, out var factory) != 0)
-                return null;
-            try
-            {
-                for (uint i = 0; ; i++)
-                {
-                    IntPtr adapter;
-                    var enumAdapters1 = (delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Method(factory, 12);
-                    if (enumAdapters1(factory, i, &adapter) != 0)
-                        return null;
-                    try
-                    {
-                        AdapterDesc1 desc;
-                        var getDesc1 = (delegate* unmanaged[Stdcall]<IntPtr, AdapterDesc1*, int>)Method(adapter, 10);
-                        if (getDesc1(adapter, &desc) == 0
-                            && new string(desc.Description).Equals(adapterName, StringComparison.OrdinalIgnoreCase))
-                            return $"luid_0x{desc.LuidHigh:X8}_0x{desc.LuidLow:X8}";
-                    }
-                    finally
-                    {
-                        Marshal.Release(adapter);
-                    }
-                }
-            }
-            finally
-            {
-                Marshal.Release(factory);
-            }
-        }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
-        {
-            return null;
-        }
-    }
-
-    private static void* Method(IntPtr comObject, int slot) => (*(void***)comObject)[slot];
 }

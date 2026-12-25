@@ -142,11 +142,12 @@ foreach (var (s, e) in sessions)
         1 => ("Mistral Nemo 12B · Q5_K_M · 16k ctx", 61.0),
         _ => ("Gemma 3 12B · Q4_K_M · 8k ctx", 68.0),
     };
+    var app = new[] { "LM Studio", "LM Studio", "Unsloth", "Strata", "Basalt", "Ollama" }[rng.Next(6)];
     speed *= 0.95 + rng.NextDouble() * 0.1;
     var tokens = (long)(minutes * 60 * speed * 0.55);
     var summary = new LlmSessionSummary
     {
-        Process = rng.NextDouble() < 0.6 ? "LM Studio" : "ollama",
+        Process = app,
         StartMs = s,
         EndMs = e,
         DurationSeconds = minutes * 60,

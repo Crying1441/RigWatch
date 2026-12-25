@@ -42,19 +42,28 @@ public sealed class MonitorService : IDisposable
 
         var topology = CpuTopology.Detect();
         Nvml = new NvmlSource();
-        Lhm = new LhmSource(cpuSensorsActive, topology.PerformanceCoreCount);
+        var adapters = GpuAdapters.Detect();
+        // The driver installs its library even when no NVIDIA card is fitted, so count cards, not libraries.
+        var nvidia = Nvml.IsAvailable ? Nvml.DeviceNames : new List<string>();
+        var others = GpuAdapters.Choose(adapters, nvidia.Count);
+        var mainGpu = nvidia.Count > 0
+            ? adapters.FirstOrDefault(a => a.Name.Equals(nvidia[0], StringComparison.OrdinalIgnoreCase))
+            : others.FirstOrDefault()?.Adapter;
+        GpuName = nvidia.FirstOrDefault() ?? mainGpu?.Name ?? "GPU";
+
+        Lhm = new LhmSource(cpuSensorsActive, topology.PerformanceCoreCount, others);
         _processWatcher = new LlmProcessWatcher(_settings.LlmProcesses);
-        _gpuProcesses = new GpuProcessSource(Nvml, _processWatcher.IsLlm);
+        _gpuProcesses = new GpuProcessSource(nvidia.FirstOrDefault() ?? mainGpu?.Name, mainGpu,
+            nvidia.Count > 0 ? () => Nvml.ProcessLoad : null, _processWatcher.HarnessOf);
         var sources = new List<ISensorSource> { Nvml, Lhm, _gpuProcesses, new WindowsCounterSource(topology) };
 
         Ring = new RingBuffer(RingCapacity);
         _aggregator = new BucketAggregator(_settings.HistoryIntervalMinutes * 60);
         Alerts = new AlertEngine(_settings.AlertRules);
         Sessions = new LlmSessionTracker();
-        Sampler = new Sampler(sources, _processWatcher.Current) { PollInterval = TimeSpan.FromSeconds(_settings.PollSeconds), Enrich = Enrich };
+        Sampler = new Sampler(sources, CurrentHarness) { PollInterval = TimeSpan.FromSeconds(_settings.PollSeconds), Enrich = Enrich };
         Runtimes.ReplyFinished += OnReplyFinished;
 
-        GpuName = Nvml.DeviceNames.FirstOrDefault() ?? "GPU";
         RegisterSensors(sources.SelectMany(s => s.Sensors));
         foreach (var known in Db.GetSensors())
             lock (_sensorLock)
@@ -158,15 +167,18 @@ public sealed class MonitorService : IDisposable
             SafeWrite(_aggregator.SetHistoryInterval(_settings.HistoryIntervalMinutes * 60));
     }
 
+    /// <summary>The LLM app a session would belong to right now, or null when none is running.</summary>
+    private string? CurrentHarness() =>
+        GpuProcessSource.ActiveHarness(_gpuProcesses.Processes) ?? _processWatcher.Running().FirstOrDefault()?.Harness;
+
     /// <summary>Runs before a sample is finished, on the sampler thread.</summary>
     private void Enrich(long nowMs, IDictionary<string, double> values)
     {
         var llmVram = values.TryGetValue(SensorKeys.GpuVramLlm, out var v) ? v : (double?)null;
         var s = _settings;
-        Runtimes.Update(nowMs, _processWatcher.Running(), llmVram, s.LmStudioUrl, s.OllamaUrl, s.ReadTokenSpeed);
-
         var working = Sessions.IsWorking(new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(values))
                       || nowMs - Interlocked.Read(ref _lastReplyMs) < 5_000;
+        Runtimes.Update(nowMs, _processWatcher, llmVram, working, s.LmStudioUrl, s.OllamaUrl, s.ReadTokenSpeed);
         if (_idleClock.Update(nowMs, llmVram >= GpuProcessSource.EngineMinGb, working) is { } idle)
             values[SensorKeys.LlmIdleMinutes] = idle;
     }
@@ -183,7 +195,7 @@ public sealed class MonitorService : IDisposable
     private void MaybeSaveFootprint(Sample sample)
     {
         var loaded = Runtimes.State.Loaded;
-        if (loaded.Count != 1 || sample.TimestampMs - _footprintSavedMs < 60_000 || !Runtimes.IsSettled(sample.TimestampMs)
+        if (loaded.Count != 1 || Harness.KeepsModelInRam(loaded[0].Runtime) || sample.TimestampMs - _footprintSavedMs < 60_000 || !Runtimes.IsSettled(sample.TimestampMs)
             || sample.Get(SensorKeys.GpuVramLlm) is not { } vram || vram < GpuProcessSource.EngineMinGb)
             return;
         _footprintSavedMs = sample.TimestampMs;
@@ -205,7 +217,7 @@ public sealed class MonitorService : IDisposable
 
         Sessions.Update(sample);
         if (_sessionId != null)
-            Sessions.NoteModels(Runtimes.State.Loaded.Select(m => m.Description));
+            Sessions.NoteModels(Runtimes.State.Loaded.Where(m => m.Runtime == Sessions.Current?.Process).Select(m => m.Description));
         MaybeSaveFootprint(sample);
         if (_sessionId is { } id && Sessions.Current is { } current && sample.TimestampMs - _sessionPersistedMs >= SessionPersistEvery.TotalMilliseconds)
         {

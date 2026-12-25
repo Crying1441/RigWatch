@@ -12,9 +12,13 @@ public sealed class LlmSessionTracker
     /// <summary>Attributed load is already specific to the runtime, so much less of it is proof of work.</summary>
     public const double AttributedLoadThreshold = 5;
 
+    /// <summary>How long another app has to be the one working before its work becomes a session of its own.</summary>
+    internal const int SwitchSeconds = 15;
+
     private readonly object _lock = new();
     private readonly List<GenerationStat> _replies = new();
     private Stats? _stats;
+    private long? _otherSinceMs;
 
     public LlmSessionTracker(double gpuLoadThreshold = 20, int idleEndSeconds = 120)
     {
@@ -48,11 +52,25 @@ public sealed class LlmSessionTracker
         // A reply can finish between two polls, so a report of one is proof of work too.
         var busy = replies.Count > 0 || (sample.LlmProcess != null && IsWorking(sample.Values));
 
+        // A finished reply names its app for certain; otherwise it is the one putting the most load on the GPU.
+        var worker = replies.Count > 0 ? replies[^1].Runtime : sample.LlmProcess;
+
+        if (_stats != null && busy && worker != null && worker != _stats.Process)
+        {
+            _otherSinceMs ??= sample.TimestampMs;
+            if (sample.TimestampMs - _otherSinceMs >= SwitchSeconds * 1000L)
+                End();
+        }
+        else if (busy)
+        {
+            _otherSinceMs = null;
+        }
+
         if (_stats == null)
         {
             if (!busy)
                 return;
-            _stats = new Stats(sample.LlmProcess ?? replies[0].Runtime, sample.TimestampMs);
+            _stats = new Stats(worker!, sample.TimestampMs);
             _stats.Add(sample, replies);
             Started?.Invoke(_stats.ToSummary());
             return;
@@ -93,6 +111,7 @@ public sealed class LlmSessionTracker
             return;
         var summary = _stats.ToSummary();
         _stats = null;
+        _otherSinceMs = null;
         Ended?.Invoke(summary);
     }
 
@@ -142,7 +161,8 @@ public sealed class LlmSessionTracker
             if (s.Get(SensorKeys.GpuThrottlePower) is > 0)
                 _powerSeconds += dt;
 
-            foreach (var r in replies)
+            // Another app can answer something small in the meantime; that isn't this session's work.
+            foreach (var r in replies.Where(r => r.Runtime == Process))
             {
                 _replies++;
                 _promptTokens += r.PromptTokens;

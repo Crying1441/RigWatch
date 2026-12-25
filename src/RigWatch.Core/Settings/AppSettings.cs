@@ -34,6 +34,50 @@ public sealed class RemoteAlertSettings
     public bool SessionSummaries { get; set; }
 }
 
+/// <summary>The small always-on-top window with the main readings.</summary>
+public sealed class OverlaySettings
+{
+    /// <summary>Not a sensor: the speed of the last reply.</summary>
+    public const string TokenSpeed = "llm.speed";
+
+    /// <summary>What the overlay can show, in the order it is shown.</summary>
+    public static readonly string[] Choices =
+    {
+        SensorKeys.GpuVramUsed, SensorKeys.RamUsed, SensorKeys.GpuTempCore, SensorKeys.GpuTempMemory, SensorKeys.GpuPower,
+        SensorKeys.GpuLoadCore, SensorKeys.CpuLoadTotal, TokenSpeed,
+    };
+
+    public bool Enabled { get; set; }
+    public List<string> Keys { get; set; } = DefaultKeys();
+
+    /// <summary>Background opacity in percent; the text always stays solid.</summary>
+    public int Opacity { get; set; } = 80;
+
+    /// <summary>Text size in percent.</summary>
+    public int Scale { get; set; } = 100;
+
+    /// <summary>Mouse clicks go to whatever is behind the overlay, so it can't get in the way or be moved by accident.</summary>
+    public bool ClickThrough { get; set; }
+
+    /// <summary>Position on the desktop; null until it has been moved.</summary>
+    public double? Left { get; set; }
+    public double? Top { get; set; }
+
+    public static List<string> DefaultKeys() =>
+        new() { SensorKeys.GpuVramUsed, SensorKeys.RamUsed, SensorKeys.GpuTempCore, SensorKeys.GpuPower };
+
+    internal void Normalize()
+    {
+        Keys = Choices.Where((Keys ??= new()).Contains).ToList();
+        if (Keys.Count == 0)
+            Keys = DefaultKeys();
+        Opacity = Math.Clamp(Opacity, 0, 100);
+        Scale = Math.Clamp(Scale, 75, 250);
+        if (Left is { } l && !double.IsFinite(l) || Top is { } t && !double.IsFinite(t))
+            Left = Top = null;
+    }
+}
+
 public sealed class AppSettings
 {
     public static readonly int[] HistoryIntervalPresets = { 1, 2, 5, 8, 10, 15, 30 };
@@ -54,16 +98,23 @@ public sealed class AppSettings
     public bool ToastNotifications { get; set; } = true;
 
     public List<string> LlmProcesses { get; set; } = LlmProcessWatcher.DefaultNames.ToList();
+
+    /// <summary>
+    /// Which default process names this file has been offered (0 in files from before 2.1). New ones are added once,
+    /// so a name the user removes stays removed.
+    /// </summary>
+    public int LlmProcessesVersion { get; set; }
     public string OllamaUrl { get; set; } = LlmModelProbe.DefaultOllamaUrl;
     public string LmStudioUrl { get; set; } = LlmModelProbe.DefaultLmStudioUrl;
 
-    /// <summary>Read token speeds from LM Studio's log stream.</summary>
+    /// <summary>Read token speeds from the logs and local servers of LLM apps.</summary>
     public bool ReadTokenSpeed { get; set; } = true;
 
     /// <summary>Electricity price per kWh; 0 hides costs.</summary>
     public double ElectricityPrice { get; set; } = 0.17;
     public string CurrencySymbol { get; set; } = "$";
     public RemoteAlertSettings RemoteAlerts { get; set; } = new();
+    public OverlaySettings Overlay { get; set; } = new();
     public List<AlertRule> AlertRules { get; set; } = AlertRule.Defaults();
     public List<DashboardCard> DashboardCards { get; set; } = DefaultCards();
     public List<SavedView> SavedViews { get; set; } = DefaultViews();
@@ -78,6 +129,14 @@ public sealed class AppSettings
         ElectricityPrice = double.IsFinite(ElectricityPrice) ? Math.Clamp(ElectricityPrice, 0, 1000) : 0;
         CurrencySymbol = string.IsNullOrWhiteSpace(CurrencySymbol) ? "$" : CurrencySymbol.Trim();
         LlmProcesses ??= new();
+        if (LlmProcessesVersion < 1)
+        {
+            foreach (var name in LlmProcessWatcher.AddedIn21.Where(n => !LlmProcesses.Contains(n, StringComparer.OrdinalIgnoreCase)))
+                LlmProcesses.Add(name);
+            LlmProcessesVersion = 1;
+        }
+        Overlay ??= new();
+        Overlay.Normalize();
         RemoteAlerts ??= new();
         RemoteAlerts.Ntfy ??= "";
         RemoteAlerts.DiscordWebhookUrl ??= "";

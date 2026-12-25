@@ -127,11 +127,26 @@ public class SessionTrackerTests
     }
 
     [Fact]
-    public void Process_watcher_matches_case_insensitively_and_strips_exe()
+    public void Work_moving_to_another_app_becomes_its_own_session()
     {
-        var watcher = new LlmProcessWatcher(new[] { "Ollama.exe", "LM Studio" }, TimeSpan.Zero, () => new[] { "explorer", "ollama" });
-        Assert.Equal("ollama", watcher.Current());
-        watcher.SetNames(new[] { "koboldcpp" });
-        Assert.Null(watcher.Current());
+        var tracker = new LlmSessionTracker();
+        var ended = new List<LlmSessionSummary>();
+        tracker.Ended += ended.Add;
+        for (var t = 0; t <= 30; t++)
+            tracker.Update(S(t, "LM Studio", 90));
+        // A short burst from another app doesn't cut the session in two.
+        for (var t = 31; t <= 35; t++)
+            tracker.Update(S(t, "Strata", 90));
+        tracker.Update(S(36, "LM Studio", 90));
+        Assert.Empty(ended);
+
+        for (var t = 37; t <= 60; t++)
+            tracker.Update(S(t, "Strata", 90));
+        // A reply from the first app now belongs to neither the new session nor a new one.
+        tracker.NoteReply(new GenerationStat(60_500, "LM Studio", "m", 10, 300, 100, 0.1, 3));
+        tracker.Update(S(61, "Strata", 90));
+        Assert.Equal(0, tracker.Current!.Replies);
+        Assert.Equal("LM Studio", Assert.Single(ended).Process);
+        Assert.Equal("Strata", tracker.Current!.Process);
     }
 }

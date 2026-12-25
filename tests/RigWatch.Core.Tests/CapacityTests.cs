@@ -46,7 +46,7 @@ public class CapacityTests
     public void Nominal_size_snaps_only_when_close(double reported, double expected) =>
         Assert.Equal(expected, SensorCapacity.NominalSize(reported), 3);
 
-    private static GpuProcess P(string name, double dedicated, double shared, double? load, bool llm) => new(1, name, dedicated, shared, load, llm);
+    private static GpuProcess P(string name, double dedicated, double shared, double? load, bool llm) => new(1, name, dedicated, shared, load, llm ? "LM Studio" : null);
 
     private static Dictionary<string, double> Llm(double vramPct, params GpuProcess[] processes)
     {
