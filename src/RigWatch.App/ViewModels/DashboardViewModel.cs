@@ -24,6 +24,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     public ObservableCollection<CardViewModel> Cards { get; } = new();
     public ObservableCollection<CardToggle> CardChoices { get; } = new();
 
+    /// <summary>A session is running or a model is loaded, so the LLM strip has something to say.</summary>
     [ObservableProperty] private bool _sessionActive;
     [ObservableProperty] private string _sessionTitle = "";
     [ObservableProperty] private string _sessionDetails = "";
@@ -52,7 +53,7 @@ public sealed partial class DashboardViewModel : ObservableObject
             CardChoices.Add(new CardToggle(card.Key, services.DisplayName(card.Key), card.Visible));
         }
         foreach (var sensor in services.Monitor.Sensors.Values
-                     .Where(s => s.Category is not (SensorCategory.Flag or SensorCategory.Info) && !listed.Contains(s.Key))
+                     .Where(s => !SensorKeys.IsInternal(s.Key) && s.Category is not (SensorCategory.Flag or SensorCategory.Info) && !listed.Contains(s.Key))
                      .OrderBy(s => s.Key))
         {
             CardChoices.Add(new CardToggle(sensor.Key, sensor.Name, false));
@@ -80,20 +81,45 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     public void UpdateSession(LlmSessionSummary? s)
     {
-        SessionActive = s != null;
+        var monitor = AppServices.Current.Monitor;
+        var loaded = monitor.Runtimes.State.Loaded;
+        SessionActive = s != null || loaded.Count > 0;
         if (s == null)
+        {
+            if (loaded.Count > 0)
+                ShowIdleModel(monitor, loaded);
             return;
+        }
         var elapsed = TimeSpan.FromMilliseconds(TimeUtil.NowMs() - s.StartMs);
         var model = s.Model != null ? $"  ·  {s.Model}" : "";
         SessionTitle = $"LLM session  ·  {s.Process}{model}  ·  {(int)elapsed.TotalHours:0}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
         var parts = new List<string>();
+        if (s.AvgTokensPerSecond is { } tps)
+        {
+            parts.Add($"{tps:0.#} tok/s");
+            parts.Add($"{s.OutputTokens:N0} tokens");
+            if (s.JoulesPerToken is { } joules) parts.Add($"{joules:0.0} J per token");
+        }
         if (s.PeakGpuCore is { } core) parts.Add($"peak GPU {core:0} °C");
         if (s.PeakMemoryJunction is { } mem) parts.Add($"peak memory {mem:0} °C");
         if (s.PeakHotspot is { } hot) parts.Add($"peak hotspot {hot:0} °C");
         if (s.PeakVramGb is { } vram) parts.Add($"peak VRAM {vram:0.0} GB");
         if (s.AvgPowerW is { } power) parts.Add($"avg {power:0} W");
-        parts.Add($"{s.EnergyWh:0.#} Wh");
+        parts.Add($"{s.EnergyWh:0.#} Wh" + (AppServices.Current.Cost(s.EnergyWh) is { } cost ? $" ({cost})" : ""));
         if (s.ThermalThrottleSeconds > 0) parts.Add($"thermal throttled {s.ThermalThrottleSeconds:0} s");
+        SessionDetails = string.Join("  ·  ", parts);
+    }
+
+    private void ShowIdleModel(Core.MonitorService monitor, IReadOnlyList<Core.Sessions.LoadedModel> loaded)
+    {
+        SessionTitle = $"Model loaded  ·  {string.Join(", ", loaded.Select(m => m.Description))}";
+        var parts = new List<string>();
+        if (monitor.Latest?.Get(SensorKeys.GpuVramLlm) is > 0.05 and var vram)
+            parts.Add($"holding {vram:0.0} GB of VRAM");
+        if (monitor.Latest?.Get(SensorKeys.LlmIdleMinutes) is { } idle)
+            parts.Add(idle < 1 ? "ready" : idle < 90 ? $"idle for {idle:0} min" : $"idle for {idle / 60:0.#} h");
+        if (monitor.LastReply is { } reply)
+            parts.Add($"last reply {reply.TokensPerSecond:0.#} tok/s");
         SessionDetails = string.Join("  ·  ", parts);
     }
 

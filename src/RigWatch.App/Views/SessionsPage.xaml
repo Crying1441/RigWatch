@@ -7,6 +7,7 @@
     <Grid Margin="28,20,28,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="2*" MinHeight="160" />
             <RowDefinition Height="14" />
             <RowDefinition Height="3*" MinHeight="260" />
@@ -22,31 +23,61 @@
             </StackPanel>
         </DockPanel>
 
-        <Border Grid.Row="1" Style="{StaticResource RwCard}" Padding="4">
+        <!-- Totals for the last 30 days. -->
+        <UniformGrid Grid.Row="1" Rows="1" Margin="-4,0,-4,10">
+            <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
+                <StackPanel>
+                    <TextBlock Text="Sessions, last 30 days" Style="{StaticResource RwMuted}" />
+                    <TextBlock x:Name="TotalSessions" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
+                <StackPanel>
+                    <TextBlock Text="Time running models" Style="{StaticResource RwMuted}" />
+                    <TextBlock x:Name="TotalTime" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
+                <StackPanel>
+                    <TextBlock Text="Tokens generated" Style="{StaticResource RwMuted}" />
+                    <TextBlock x:Name="TotalTokens" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
+                <StackPanel>
+                    <TextBlock Text="GPU energy" Style="{StaticResource RwMuted}" />
+                    <TextBlock x:Name="TotalEnergy" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <Border Grid.Row="2" Style="{StaticResource RwCard}" Padding="4">
             <Grid>
                 <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
                           HeadersVisibility="Column" GridLinesVisibility="None" SelectionChanged="OnSelectionChanged"
                           Background="Transparent" BorderThickness="0" CanUserAddRows="False">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="150" />
-                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="120" />
-                        <DataGridTextColumn Header="Runtime" Binding="{Binding Process}" Width="110" />
-                        <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="2*" MinWidth="200" />
-                        <DataGridTextColumn Header="Peak GPU" Binding="{Binding PeakCore}" Width="90" />
-                        <DataGridTextColumn Header="Peak memory" Binding="{Binding PeakMemory}" Width="105" />
-                        <DataGridTextColumn Header="Peak VRAM" Binding="{Binding PeakVram}" Width="100" />
-                        <DataGridTextColumn Header="Avg power" Binding="{Binding AvgPower}" Width="95" />
-                        <DataGridTextColumn Header="Throttled" Binding="{Binding Throttled}" Width="110" />
-                        <DataGridTextColumn Header="Energy" Binding="{Binding Energy}" Width="*" MinWidth="80" />
+                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" SortMemberPath="Record.StartMs" Width="135" />
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" SortMemberPath="Record.Summary.DurationSeconds" Width="105" />
+                        <DataGridTextColumn Header="Model" Binding="{Binding Label}" Width="*" MinWidth="230" />
+                        <DataGridTextColumn Header="Speed" Binding="{Binding Speed}" SortMemberPath="Record.Summary.AvgTokensPerSecond" Width="90" />
+                        <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens}" SortMemberPath="Record.Summary.OutputTokens" Width="84" />
+                        <DataGridTextColumn Header="J / token" Binding="{Binding PerToken}" SortMemberPath="Record.Summary.JoulesPerToken" Width="84" />
+                        <DataGridTextColumn Header="Energy" Binding="{Binding Energy}" SortMemberPath="Record.Summary.EnergyWh" Width="80" />
+                        <DataGridTextColumn Header="Cost" Binding="{Binding Cost}" SortMemberPath="Record.Summary.EnergyWh" Width="72" />
+                        <DataGridTextColumn Header="Peak GPU" Binding="{Binding PeakCore}" SortMemberPath="Record.Summary.PeakGpuCore" Width="85" />
+                        <DataGridTextColumn Header="Peak mem." Binding="{Binding PeakMemory}" SortMemberPath="Record.Summary.PeakMemoryJunction" Width="90" />
+                        <DataGridTextColumn Header="Peak VRAM" Binding="{Binding PeakVram}" SortMemberPath="Record.Summary.PeakVramGb" Width="100" />
+                        <DataGridTextColumn Header="Throttled" Binding="{Binding Throttled}" Width="95" />
                     </DataGrid.Columns>
                 </DataGrid>
                 <TextBlock x:Name="EmptyText" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
                            TextAlignment="Center" Visibility="Collapsed"
-                           Text="No LLM sessions yet. A session starts when a runtime from Settings is running and the GPU is busy." />
+                           Text="No LLM sessions yet. A session starts when a runtime from Settings does work on the GPU." />
             </Grid>
         </Border>
 
-        <Border Grid.Row="3" Style="{StaticResource RwCard}">
+        <Border Grid.Row="4" Style="{StaticResource RwCard}">
             <Grid>
                 <Grid x:Name="SingleView">
                     <Grid.RowDefinitions>

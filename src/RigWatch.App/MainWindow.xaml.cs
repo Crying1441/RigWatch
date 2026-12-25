@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using RigWatch.App.Theme;
@@ -81,6 +81,7 @@ public partial class MainWindow : FluentWindow
             page = tag switch
             {
                 "history" => new HistoryPage(),
+                "models" => new ModelsPage(),
                 "sessions" => new SessionsPage(),
                 "events" => new EventsPage(),
                 "settings" => new SettingsPage(),

@@ -52,6 +52,12 @@ public partial class SettingsPage : UserControl
         DiscordBox.Text = s.RemoteAlerts.DiscordWebhookUrl;
         RemoteSeverityCombo.SelectedIndex = s.RemoteAlerts.MinSeverity == Severity.Critical ? 0 : 1;
         RemoteResultText.Text = "";
+        SessionSummaryCheck.IsChecked = s.RemoteAlerts.SessionSummaries;
+        SpeedCheck.IsChecked = s.ReadTokenSpeed;
+        CurrencyBox.Text = s.CurrencySymbol;
+        PriceBox.Text = s.ElectricityPrice.ToString("0.####", CultureInfo.CurrentCulture);
+        LmStudioUrlBox.Text = s.LmStudioUrl;
+        OllamaUrlBox.Text = s.OllamaUrl;
         ProcessesBox.Text = string.Join(Environment.NewLine, s.LlmProcesses);
         CpuToggle.IsChecked = s.CpuSensorsEnabled;
         StartWithWindowsCheck.IsChecked = SystemIntegration.GetStartWithWindows();
@@ -83,7 +89,18 @@ public partial class SettingsPage : UserControl
     private void ShowAvailableRules()
     {
         var live = AppServices.Current.Monitor.Latest?.Values;
-        bool Available(AlertRule r) => live == null
+        if (NewRuleSensor.Items.Count == 0)
+        {
+            NewRuleSensor.ItemsSource = AppServices.Current.Monitor.Sensors.Values
+                .Where(s => live?.ContainsKey(s.Key) == true && !SensorKeys.IsInternal(s.Key) && s.Category is not (SensorCategory.Flag or SensorCategory.Info))
+                .OrderBy(s => s.Name)
+                .Select(s => new { s.Key, Name = s.Unit.Length > 0 ? $"{s.Name} ({s.Unit})" : s.Name })
+                .ToList();
+            NewRuleSensor.SelectedIndex = 0;
+        }
+
+        // LLM readings only exist while a model is loaded, which doesn't mean they are unsupported.
+        bool Available(AlertRule r) => live == null || r.SensorKey == SensorKeys.LlmIdleMinutes
             || (live.ContainsKey(r.SensorKey) && (r.SecondaryKey == null || live.ContainsKey(r.SecondaryKey)));
 
         RulesList.ItemsSource = _rules.Where(Available).ToList();
@@ -99,6 +116,7 @@ public partial class SettingsPage : UserControl
         Ntfy = NtfyBox.Text.Trim(),
         DiscordWebhookUrl = DiscordBox.Text.Trim(),
         MinSeverity = RemoteSeverityCombo.SelectedIndex == 1 ? Severity.Warning : Severity.Critical,
+        SessionSummaries = SessionSummaryCheck.IsChecked == true,
     };
 
     private async void OnTestRemote(object sender, RoutedEventArgs e)
@@ -114,6 +132,41 @@ public partial class SettingsPage : UserControl
 
     private static int ParseInt(string text, int fallback, int min, int max) =>
         int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.CurrentCulture, out var v) ? Math.Clamp(v, min, max) : fallback;
+
+    /// <summary>Empty resets to the default address; anything that isn't a web address is ignored.</summary>
+    private static string ReadUrl(string text, string fallback)
+    {
+        text = text.Trim();
+        return text.Length == 0 || (Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") ? text : fallback;
+    }
+
+    private void OnAddRule(object sender, RoutedEventArgs e)
+    {
+        if (NewRuleSensor.SelectedValue is not string key)
+            return;
+        var services = AppServices.Current;
+        var current = services.Monitor.Latest?.Get(key) ?? 0;
+        _rules.Add(new AlertRule
+        {
+            Name = $"{services.DisplayName(key)} high",
+            SensorKey = key,
+            // A starting point above the current reading, so a new alert doesn't fire straight away.
+            Threshold = Math.Round(services.Unit(key) == "%" ? Math.Min(95, current + 20) : current * 1.25 + 1),
+            SustainSeconds = 30,
+            Custom = true,
+        });
+        ShowAvailableRules();
+        SavedText.Text = "Alert added. Set its threshold, then press Save.";
+    }
+
+    private void OnDeleteRule(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: AlertRule { Custom: true } rule })
+            return;
+        _rules.Remove(rule);
+        ShowAvailableRules();
+        SavedText.Text = "Alert removed. Press Save to keep the change.";
+    }
 
     private async void OnSave(object sender, RoutedEventArgs e)
     {
@@ -131,6 +184,12 @@ public partial class SettingsPage : UserControl
         s.AlertRules = _rules.Select(r => r.Clone()).ToList();
         s.ToastNotifications = ToastCheck.IsChecked == true;
         s.RemoteAlerts = ReadRemoteSettings();
+        s.ReadTokenSpeed = SpeedCheck.IsChecked == true;
+        s.CurrencySymbol = CurrencyBox.Text;
+        if (double.TryParse(PriceBox.Text.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var price))
+            s.ElectricityPrice = price;
+        s.LmStudioUrl = ReadUrl(LmStudioUrlBox.Text, old.LmStudioUrl);
+        s.OllamaUrl = ReadUrl(OllamaUrlBox.Text, old.OllamaUrl);
         s.LlmProcesses = ProcessesBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
         s.CpuSensorsEnabled = CpuToggle.IsChecked == true;
         s.StartWithWindows = StartWithWindowsCheck.IsChecked == true;

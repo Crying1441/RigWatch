@@ -21,6 +21,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0">
@@ -37,14 +38,23 @@
                     <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{StaticResource RwTextSecondaryBrush}"
                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DockPanel>
-                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
-                    <TextBlock Text="{Binding ValueText}" FontFamily="{StaticResource RwDisplayFont}" FontSize="34"
-                               FontWeight="SemiBold" Foreground="{Binding ValueBrush}" />
-                    <TextBlock Text="{Binding Unit}" FontSize="15" Foreground="{StaticResource RwTextSecondaryBrush}"
-                               VerticalAlignment="Bottom" Margin="5,0,0,7" />
-                </StackPanel>
-                <TextBlock Grid.Row="2" Text="{Binding RangeText}" Style="{StaticResource RwMuted}" Margin="0,0,0,6" />
-                <Canvas x:Name="SparkCanvas" Grid.Row="3" ClipToBounds="False" MinHeight="36" SizeChanged="OnSparkSizeChanged">
+                <DockPanel Grid.Row="1" Margin="0,4,0,0" ToolTip="{Binding CapacityTip}">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding CapacityPctText}" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,8"
+                               Visibility="{Binding HasCapacity, Converter={StaticResource BoolToVis}}" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding ValueText}" FontFamily="{StaticResource RwDisplayFont}" FontSize="34"
+                                   FontWeight="SemiBold" Foreground="{Binding ValueBrush}" />
+                        <TextBlock Text="{Binding UnitText}" FontSize="15" Foreground="{StaticResource RwTextSecondaryBrush}"
+                                   VerticalAlignment="Bottom" Margin="5,0,0,7" />
+                    </StackPanel>
+                </DockPanel>
+                <!-- How full the hardware is, not how close to the recent peak. -->
+                <ProgressBar Grid.Row="2" Style="{StaticResource RwCapacityBar}" Value="{Binding CapacityPct, Mode=OneWay}"
+                             Foreground="{Binding AccentBrush}" Margin="0,1,0,6" ToolTip="{Binding CapacityTip}"
+                             Visibility="{Binding HasBar, Converter={StaticResource BoolToHidden}}" />
+                <TextBlock Grid.Row="3" Text="{Binding RangeText}" Style="{StaticResource RwMuted}" Margin="0,0,0,6" />
+                <Canvas x:Name="SparkCanvas" Grid.Row="4" ClipToBounds="False" MinHeight="36" SizeChanged="OnSparkSizeChanged">
                     <Path x:Name="SparkFill" />
                     <Path x:Name="SparkLine" StrokeThickness="1.6" StrokeLineJoin="Round" />
                 </Canvas>
@@ -69,7 +79,7 @@
                     <TextBlock Text="{Binding Hardware}" Style="{StaticResource RwMuted}" VerticalAlignment="Center" Margin="10,0,0,0" />
                     <TextBlock Text="{Binding ValueText}" FontSize="16" FontWeight="SemiBold" Foreground="{Binding ValueBrush}"
                                VerticalAlignment="Center" Margin="16,0,0,0" />
-                    <TextBlock Text="{Binding Unit}" Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                    <TextBlock Text="{Binding UnitText}" Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
                 </DockPanel>
                 <ContentPresenter x:Name="ChartHost" Grid.Row="1" />
             </Grid>

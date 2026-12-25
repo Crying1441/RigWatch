@@ -13,7 +13,7 @@ public partial class MetricCard : UserControl
 {
     public const string DragFormat = "RigWatch.Card";
     public const double CompactWidth = 252;
-    public const double CompactHeight = 168;
+    public const double CompactHeight = 176;
     public const double ExpandedHeight = 470;
 
     private Point? _pressPoint;

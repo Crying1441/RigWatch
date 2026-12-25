@@ -34,6 +34,8 @@ public sealed class AppServices
                 Tick?.Invoke(sample);
             });
         };
+        monitor.Runtimes.Changed += () => dispatcher.BeginInvoke(() => ModelsChanged?.Invoke());
+        monitor.Runtimes.ReplyFinished += _ => dispatcher.BeginInvoke(() => ModelsChanged?.Invoke());
         monitor.EventRaised += e => dispatcher.BeginInvoke(() => EventRaised?.Invoke(e));
         monitor.SessionChanged += s => dispatcher.BeginInvoke(() => SessionChanged?.Invoke(s));
     }
@@ -53,6 +55,9 @@ public sealed class AppServices
     public event Action<EventRecord>? EventRaised;
     public event Action<LlmSessionSummary?>? SessionChanged;
     public event Action? SettingsChanged;
+
+    /// <summary>Loaded or downloaded models changed, or a reply finished.</summary>
+    public event Action? ModelsChanged;
 
     /// <summary>Requests that the main window show History focused on a sensor and time.</summary>
     public event Action<string?, long, long>? NavigateToHistory;
@@ -74,6 +79,15 @@ public sealed class AppServices
     public string DisplayName(string key) => Monitor.Sensor(key)?.Name ?? key;
 
     public string Unit(string key) => Monitor.Sensor(key)?.Unit ?? "";
+
+    /// <summary>Electricity cost, or null when no price is set.</summary>
+    public string? Cost(double wattHours)
+    {
+        if (Settings.ElectricityPrice <= 0)
+            return null;
+        var cost = wattHours / 1000 * Settings.ElectricityPrice;
+        return cost < 0.001 ? $"<{Settings.CurrencySymbol}0.001" : Settings.CurrencySymbol + cost.ToString(cost >= 1 ? "0.00" : "0.000");
+    }
 
     public static string Format(double? value, string unit) => value is not { } v
         ? "n/a"

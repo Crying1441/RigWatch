@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                    xmlns:theme="clr-namespace:RigWatch.App.Theme">
 
     <!--
         One size for every standard input so buttons, combo boxes and text boxes line up in any row.
@@ -265,5 +266,23 @@
         </Setter>
     </Style>
 
+    <!-- Thin bar showing a reading against its hardware maximum. -->
+    <Style x:Key="RwCapacityBar" TargetType="ProgressBar">
+        <Setter Property="Height" Value="5" />
+        <Setter Property="Minimum" Value="0" />
+        <Setter Property="Maximum" Value="100" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="#262B36" CornerRadius="2.5" />
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2.5" HorizontalAlignment="Left" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    <theme:BoolToHiddenConverter x:Key="BoolToHidden" />
 </ResourceDictionary>

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -12,8 +12,13 @@ namespace RigWatch.App;
 
 public partial class App : Application
 {
-    private const string MutexName = "Local\\RigWatch.SingleInstance";
-    private const string ShowEventName = "Local\\RigWatch.Show";
+    // One instance per data folder, so demo or test data can run next to the real app.
+    private static readonly string InstanceSuffix =
+        Environment.GetEnvironmentVariable("RIGWATCH_DATA_DIR") is { Length: > 0 } dir
+            ? "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(dir.ToLowerInvariant())))[..12]
+            : "";
+    private static readonly string MutexName = "Local\\RigWatch.SingleInstance" + InstanceSuffix;
+    private static readonly string ShowEventName = "Local\\RigWatch.Show" + InstanceSuffix;
 
     private Mutex? _mutex;
     private bool _ownsMutex;
@@ -164,9 +169,11 @@ public partial class App : Application
             ("dashboard", () => _window!.Navigate("dashboard")),
             ("dashboard-expanded", () =>
             {
-                if (_window!.CapturePage<Views.DashboardPage>().DataContext is ViewModels.DashboardViewModel vm && vm.Cards.Count > 1)
-                    vm.Cards[1].IsExpanded = true;
+                if (_window!.CapturePage<Views.DashboardPage>().DataContext is ViewModels.DashboardViewModel vm
+                    && vm.Cards.FirstOrDefault(c => c.Key == SensorKeys.GpuVramUsed) is { } card)
+                    card.IsExpanded = true;
             }),
+            ("models", () => _window!.Navigate("models")),
             ("history-24h", () => _window!.Navigate("history")),
             ("history-30d", () => _window!.CapturePage<Views.HistoryPage>().Chart.SetPreset(TimeSpan.FromDays(30))),
             ("history-1y", () => _window!.CapturePage<Views.HistoryPage>().Chart.SetPreset(null)),
@@ -182,11 +189,14 @@ public partial class App : Application
             ("events", () => _window!.Navigate("events")),
             ("settings", () => _window!.Navigate("settings")),
             ("settings-alerts", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(330)),
+            ("settings-llm", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(1050)),
         };
         try
         {
             await Task.Delay(5000);
-            foreach (var (name, go) in steps)
+            // "--pages models,sessions" limits the run; pages that build on an earlier one need that one listed too.
+            var only = Environment.GetCommandLineArgs().SkipWhile(a => a != "--pages").Skip(1).FirstOrDefault()?.Split(',');
+            foreach (var (name, go) in steps.Where(s => only == null || only.Contains(s.Name)))
             {
                 go();
                 await Task.Delay(3000);

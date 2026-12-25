@@ -354,7 +354,7 @@ public partial class TimeSeriesChart : UserControl
         var source = result.main.FirstOrDefault()?.Source;
         SourceText.Text = source switch
         {
-            SeriesSource.Ring => "1 s samples",
+            SeriesSource.Ring => $"{AppServices.Current.Settings.PollSeconds} s samples",
             SeriesSource.Fine => "10 s buckets",
             SeriesSource.History => $"{AppServices.Current.Settings.HistoryIntervalMinutes} min buckets",
             SeriesSource.Long => "hourly buckets",
@@ -451,6 +451,20 @@ public partial class TimeSeriesChart : UserControl
             }
         }
 
+        // Scale memory to what is fitted and percentages to 100, so a chart's top edge never looks like the maximum.
+        _rightFull = FullScale(visible.Where(s => s.RightAxis && _data.TryGetValue(s.Key, out var d) && d.Points.Count > 0).ToList());
+        if (_rightFull is { Label: { } fullLabel } full)
+        {
+            var top = plot.Add.HorizontalLine(full.Value, 1, Palette.Sp(Palette.TextMuted), LinePattern.Solid);
+            top.Axes.YAxis = plot.Axes.Right;
+            top.LabelText = fullLabel;
+            top.LabelFontSize = 10;
+            top.LabelBackgroundColor = Palette.Sp(Palette.Border);
+            top.LabelFontColor = Palette.Sp(Palette.Text);
+            top.EnableAutoscale = false;
+            PlaceLabel(top, right: true);
+        }
+
         // Alert thresholds for visible sensors.
         var thresholds = new List<(double Value, bool Right)>();
         foreach (var rule in settings.AlertRules.Where(r => r.Enabled && r.Kind == AlertKind.Threshold))
@@ -465,6 +479,7 @@ public partial class TimeSeriesChart : UserControl
             hl.LabelBackgroundColor = ChartStyle.Severity(rule.Severity).WithAlpha(200);
             hl.LabelFontColor = Palette.Sp(Palette.Background);
             hl.EnableAutoscale = false;
+            PlaceLabel(hl, item.RightAxis);
             thresholds.Add((rule.Threshold, item.RightAxis));
         }
 
@@ -503,7 +518,32 @@ public partial class TimeSeriesChart : UserControl
         MainPlot.Refresh();
     }
 
+    /// <summary>Puts a line's label upright on the axis it is measured against.</summary>
+    private static void PlaceLabel(HorizontalLine line, bool right)
+    {
+        line.LabelRotation = 0;
+        line.LabelOppositeAxis = right;
+        line.ManualLabelAlignment = right ? Alignment.MiddleLeft : Alignment.MiddleRight;
+    }
+
     private List<(double Value, bool Right)> _thresholdsForFit = new();
+    private (double Value, string? Label)? _rightFull;
+
+    private static (double Value, string? Label)? FullScale(IReadOnlyList<SeriesItem> items)
+    {
+        if (items.Count == 0)
+            return null;
+        if (items.All(i => i.Unit == "%"))
+            return (100, null);
+        if (items.Any(i => i.Unit != "GB"))
+            return null;
+        var capacities = items.Select(i => AppServices.Current.Monitor.Capacity(i.Key)).ToList();
+        if (capacities.Any(c => c == null))
+            return null;
+        var largest = capacities.Max(c => c!.Value.Total);
+        var nominal = capacities.First(c => c!.Value.Total == largest)!.Value.Nominal;
+        return (largest, $"{nominal:0.#} GB");
+    }
 
     private static IEnumerable<(int Start, int Count)> Segments(double[] values)
     {
@@ -534,6 +574,12 @@ public partial class TimeSeriesChart : UserControl
 
     private void FitY(bool right, IYAxis axis)
     {
+        if (right && _rightFull is { } full)
+        {
+            MainPlot.Plot.Axes.SetLimitsY(0, full.Value * 1.04, axis);
+            return;
+        }
+
         double lo = double.MaxValue, hi = double.MinValue;
         var band = BandToggle.IsChecked == true;
         foreach (var item in _series.Where(s => s.IsVisible && s.RightAxis == right))

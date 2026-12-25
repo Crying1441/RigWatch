@@ -13,16 +13,18 @@ public sealed record SessionRow(LlmSessionRecord Record)
     private LlmSessionSummary S => Record.Summary;
     public string Started => TimeUtil.ToLocal(Record.StartMs).ToString("ddd MMM d, HH:mm");
     public string Duration => Format(TimeSpan.FromSeconds(S.DurationSeconds)) + (Record.EndMs == null ? " (live)" : "");
-    public string Process => Record.Process;
-    public string Model => S.Model ?? "—";
-    public string Label => S.Model != null ? $"{Record.Process} · {S.Model}" : Record.Process;
+    public string Label => S.Model ?? Record.Process;
+    public string Speed => S.AvgTokensPerSecond is { } v ? $"{v:0.#} tok/s" : "—";
+    public string Tokens => S.OutputTokens > 0 ? $"{S.OutputTokens:N0}" : "—";
+    public string PerToken => S.JoulesPerToken is { } v ? $"{v:0.0}" : "—";
+    public string Cost => AppServices.Current.Cost(S.EnergyWh) ?? "—";
     public string PeakCore => S.PeakGpuCore is { } v ? $"{v:0} °C" : "n/a";
     public string PeakMemory => S.PeakMemoryJunction is { } v ? $"{v:0} °C" : "n/a";
     public string PeakVram => S.PeakVramGb is { } v ? $"{v:0.0} GB" : "n/a";
     public string AvgPower => S.AvgPowerW is { } v ? $"{v:0} W" : "n/a";
     public string Throttled => S.ThermalThrottleSeconds > 0 ? $"{S.ThermalThrottleSeconds:0} s thermal"
         : S.PowerThrottleSeconds > 0 ? $"{S.PowerThrottleSeconds:0} s power" : "none";
-    public string Energy => $"{S.EnergyWh:0.#} Wh";
+    public string Energy => S.EnergyWh >= 100 ? $"{S.EnergyWh:0} Wh" : $"{S.EnergyWh:0.#} Wh";
 
     private static string Format(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m {t.Seconds:00}s";
 }
@@ -36,6 +38,7 @@ public partial class SessionsPage : UserControl
         (SensorKeys.GpuPower, "GPU power"),
         (SensorKeys.GpuVramUsed, "VRAM used"),
         (SensorKeys.GpuLoadCore, "GPU utilization"),
+        (SensorKeys.GpuVramLlm, "VRAM held by the model"),
         (SensorKeys.GpuFanPct, "GPU fan"),
     };
 
@@ -62,6 +65,13 @@ public partial class SessionsPage : UserControl
             if (IsVisible && s == null)
                 Refresh();
         };
+        // The tracker counts a finished reply with the next sample.
+        AppServices.Current.ModelsChanged += async () =>
+        {
+            await Task.Delay(1500);
+            if (IsVisible)
+                Refresh();
+        };
     }
 
     public void Select(long sessionId)
@@ -81,11 +91,27 @@ public partial class SessionsPage : UserControl
     private void Refresh()
     {
         var selected = Grid.SelectedItems.OfType<SessionRow>().Select(r => r.Record.Id).ToHashSet();
-        var rows = AppServices.Current.Monitor.Db.QuerySessions(0, long.MaxValue).Select(r => new SessionRow(r)).ToList();
+        // The running session is only saved once a minute; show its current numbers instead.
+        var live = AppServices.Current.Monitor.Sessions.Current;
+        var rows = AppServices.Current.Monitor.Db.QuerySessions(0, long.MaxValue)
+            .Select(r => new SessionRow(r.EndMs == null && live != null && live.StartMs == r.StartMs ? r with { Summary = live } : r)).ToList();
         Grid.ItemsSource = rows;
+        ShowTotals(rows.Where(r => r.Record.StartMs >= TimeUtil.NowMs() - 30L * 86_400_000).Select(r => r.Record.Summary).ToList());
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var row in rows.Where(r => selected.Contains(r.Record.Id)))
             Grid.SelectedItems.Add(row);
+    }
+
+    private void ShowTotals(IReadOnlyList<LlmSessionSummary> recent)
+    {
+        var time = TimeSpan.FromSeconds(recent.Sum(s => s.DurationSeconds));
+        var tokens = recent.Sum(s => s.OutputTokens);
+        var energy = recent.Sum(s => s.EnergyWh);
+        TotalSessions.Text = $"{recent.Count:N0}";
+        TotalTime.Text = time.TotalHours >= 1 ? $"{(int)time.TotalHours} h {time.Minutes} min" : $"{time.TotalMinutes:0} min";
+        TotalTokens.Text = tokens > 0 ? $"{tokens:N0}" : "—";
+        TotalEnergy.Text = (energy >= 1000 ? $"{energy / 1000:0.00} kWh" : $"{energy:0.#} Wh")
+                           + (AppServices.Current.Cost(energy) is { } cost ? $"  ·  {cost}" : "");
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => ShowSelection();

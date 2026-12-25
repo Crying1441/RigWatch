@@ -26,6 +26,14 @@ public sealed partial class CardViewModel : ObservableObject
     [ObservableProperty] private string _unit = "";
     [ObservableProperty] private string _valueText = "n/a";
     [ObservableProperty] private string _rangeText = "";
+
+    // The hardware maximum, for readings that have one (VRAM, RAM, power).
+    [ObservableProperty] private bool _hasCapacity;
+    [ObservableProperty] private bool _hasBar;
+    [ObservableProperty] private string _unitText = "";
+    [ObservableProperty] private double _capacityPct;
+    [ObservableProperty] private string _capacityPctText = "";
+    [ObservableProperty] private string? _capacityTip;
     [ObservableProperty] private Brush _valueBrush = Palette.Brush(Palette.Text);
     [ObservableProperty] private Brush _statusBrush = Palette.Brush(Palette.Ok);
     [ObservableProperty] private string _statusText = "";
@@ -48,6 +56,7 @@ public sealed partial class CardViewModel : ObservableObject
         var latest = ring.Latest(Key);
         IsAvailable = latest != null;
         ValueText = AppServices.Format(latest, Unit);
+        UpdateCapacity(latest, services.Monitor.Capacity(Key));
 
         var now = TimeUtil.NowMs();
         var from = now - SparkMinutes * 60_000L;
@@ -59,6 +68,25 @@ public sealed partial class CardViewModel : ObservableObject
         StatusText = level switch { Severity.Critical => "CRITICAL", Severity.Warning => "WARNING", _ => "" };
         StatusBrush = Palette.Brush(Palette.For(level));
         ValueBrush = HasStatus ? StatusBrush : Palette.Brush(Palette.Text);
+    }
+
+    private void UpdateCapacity(double? latest, SensorCapacity? capacity)
+    {
+        HasCapacity = latest != null && capacity != null;
+        HasBar = HasCapacity || (latest != null && Unit == "%");
+        if (latest is not { } value || capacity is not { } cap)
+        {
+            UnitText = Unit;
+            CapacityTip = null;
+            CapacityPct = HasBar ? Math.Clamp(latest!.Value, 0, 100) : 0;
+            return;
+        }
+        CapacityPct = Math.Clamp(value / cap.Total * 100, 0, 100);
+        CapacityPctText = $"{CapacityPct:0}%";
+        UnitText = $"/ {cap.Nominal:0.#} {Unit}";
+        CapacityTip = Unit != "GB" ? $"{value:0} of {cap.Total:0} {Unit} limit"
+            : $"{value:0.00} GB used of {cap.Total:0.00} GB usable"
+              + (cap.Nominal - cap.Total > 0.01 ? $"\n{cap.Nominal:0.#} GB fitted; the rest is reserved by the system" : "");
     }
 
     private void UpdateSpark(long[] times, double[] values, long from, long to)
@@ -73,7 +101,7 @@ public sealed partial class CardViewModel : ObservableObject
 
         var lo = valid.Min();
         var hi = valid.Max();
-        RangeText = $"{SparkMinutes}m  {AppServices.Format(lo, Unit)} – {AppServices.Format(hi, Unit)} {Unit}".TrimEnd();
+        RangeText = $"Last {SparkMinutes} min: {AppServices.Format(lo, Unit)} – {AppServices.Format(hi, Unit)} {Unit}".TrimEnd();
 
         // Keep a sensible minimum vertical range so flat signals don't look noisy.
         var minRange = Unit switch { "°C" => 6, "%" => 10, "W" => 20, "GB" => 1, _ => 1e-6 };

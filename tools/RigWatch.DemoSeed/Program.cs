@@ -136,6 +136,14 @@ db.WriteBuckets(pending);
 foreach (var (s, e) in sessions)
 {
     var minutes = (e - s) / 60_000.0;
+    var (model, speed) = rng.Next(3) switch
+    {
+        0 => ("Llama 3.1 8B · Q4_K_M · 16k ctx", 96.0),
+        1 => ("Mistral Nemo 12B · Q5_K_M · 16k ctx", 61.0),
+        _ => ("Gemma 3 12B · Q4_K_M · 8k ctx", 68.0),
+    };
+    speed *= 0.95 + rng.NextDouble() * 0.1;
+    var tokens = (long)(minutes * 60 * speed * 0.55);
     var summary = new LlmSessionSummary
     {
         Process = rng.NextDouble() < 0.6 ? "LM Studio" : "ollama",
@@ -151,6 +159,12 @@ foreach (var (s, e) in sessions)
         AvgPowerW = 265,
         PeakPowerW = 292,
         AvgGpuLoad = 88,
+        Model = model,
+        Replies = (int)(tokens / 480) + 1,
+        PromptTokens = tokens / 3,
+        OutputTokens = tokens,
+        AvgTokensPerSecond = speed,
+        AvgFirstTokenSeconds = 0.05 + rng.NextDouble() * 0.2,
         EnergyWh = 265 * minutes / 60,
     };
     var id = db.InsertSession(summary.Process, s, summary);

@@ -57,7 +57,7 @@ public partial class HistoryPage : UserControl
         _checks.Clear();
 
         var sensors = AppServices.Current.Monitor.Sensors.Values
-            .Where(s => s.Key != SensorKeys.GpuThrottleMask)
+            .Where(s => !SensorKeys.IsInternal(s.Key))
             .Where(s => filter.Length == 0 || s.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
                                            || s.Key.Contains(filter, StringComparison.OrdinalIgnoreCase))
             .GroupBy(Group)
@@ -93,6 +93,7 @@ public partial class HistoryPage : UserControl
         _ when s.Key.StartsWith("gpu") && s.Category == SensorCategory.Temperature => "GPU temperatures",
         _ when s.Key.StartsWith("gpu") && s.Category == SensorCategory.Flag => "GPU throttle flags",
         _ when s.Key.StartsWith("gpu") => "GPU load, power and memory",
+        _ when s.Key.StartsWith("llm") => "GPU load, power and memory",
         _ when s.Key.StartsWith("cpu") => "CPU",
         _ when s.Key.StartsWith("ram") => "System memory",
         _ when s.Key.StartsWith("board") => "Motherboard",

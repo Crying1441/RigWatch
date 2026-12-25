@@ -59,6 +59,8 @@ public sealed class TrayIcon : IDisposable
         if (sample.Get(SensorKeys.GpuTempCore) is { } core) parts.Add($"GPU {core:0} °C");
         if (sample.Get(SensorKeys.GpuTempMemory) is { } mem) parts.Add($"memory {mem:0} °C");
         if (sample.Get(SensorKeys.GpuPower) is { } power) parts.Add($"{power:0} W");
+        if (sample.Get(SensorKeys.GpuVramUsed) is { } vram && SensorCapacity.For(SensorKeys.GpuVramUsed, sample.Values) is { } cap)
+            parts.Add($"VRAM {vram:0.0}/{cap.Nominal:0.#} GB");
         if (paused) parts.Add("paused");
         var text = string.Join(" · ", parts);
         _icon.Text = text.Length > 127 ? text[..127] : text;

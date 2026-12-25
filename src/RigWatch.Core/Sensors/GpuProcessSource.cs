@@ -63,8 +63,8 @@ public sealed partial class GpuProcessSource : ISensorSource
         }
 
         _sensors.Add(new SensorInfo(SensorKeys.GpuVramLlm, "VRAM held by LLMs", "GB", hw, SensorCategory.Memory));
-        _sensors.Add(new SensorInfo(SensorKeys.GpuVramShared, "Shared GPU memory (system RAM)", "GB", hw, SensorCategory.Memory));
-        _sensors.Add(new SensorInfo(SensorKeys.GpuVramSpill, "Model overflow into system RAM", "GB", hw, SensorCategory.Memory));
+        _sensors.Add(new SensorInfo(SensorKeys.GpuVramShared, "Shared GPU memory", "GB", hw, SensorCategory.Memory));
+        _sensors.Add(new SensorInfo(SensorKeys.GpuVramSpill, "Model overflow to RAM", "GB", hw, SensorCategory.Memory));
         _sensors.Add(new SensorInfo(SensorKeys.GpuLoadLlm, "GPU used by LLMs", "%", hw, SensorCategory.Load));
     }
 

@@ -1,0 +1,144 @@
+<UserControl x:Class="RigWatch.App.Views.ModelsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid Margin="28,20,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="180" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <ui:Button DockPanel.Dock="Right" Content="Refresh" Icon="{ui:SymbolIcon ArrowClockwise20}" Click="OnRefresh"
+                       VerticalAlignment="Center" />
+            <StackPanel>
+                <TextBlock Text="Models" Style="{StaticResource RwPageTitle}" />
+                <TextBlock Style="{StaticResource RwMuted}" Margin="0,2,0,0"
+                           Text="What is in VRAM right now, and which of your downloaded models would fit." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- VRAM split. -->
+        <Border Grid.Row="1" Style="{StaticResource RwCard}" Margin="0,0,0,12">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,10">
+                    <TextBlock x:Name="FreeText" DockPanel.Dock="Right" Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Bottom" />
+                    <TextBlock x:Name="UsedText" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                </DockPanel>
+                <Border Height="16" CornerRadius="5" Background="#262B36" ClipToBounds="True">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="LlmColumn" Width="0*" />
+                            <ColumnDefinition x:Name="OtherColumn" Width="0*" />
+                            <ColumnDefinition x:Name="FreeColumn" Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="{StaticResource RwSessionBrush}" CornerRadius="5,0,0,5" />
+                        <Border Grid.Column="1" Background="{StaticResource RwAccentBrush}" Margin="2,0,0,0" />
+                    </Grid>
+                </Border>
+                <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                    <Ellipse Width="8" Height="8" Fill="{StaticResource RwSessionBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="LlmText" Style="{StaticResource RwCaption}" Margin="7,0,20,0" />
+                    <Ellipse Width="8" Height="8" Fill="{StaticResource RwAccentBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="OtherText" Style="{StaticResource RwCaption}" Margin="7,0,20,0" />
+                    <Ellipse Width="8" Height="8" Fill="#3A4152" VerticalAlignment="Center" />
+                    <TextBlock x:Name="FreeLegend" Style="{StaticResource RwCaption}" Margin="7,0,0,0" />
+                </StackPanel>
+                <TextBlock x:Name="SpillText" Foreground="{StaticResource RwWarnBrush}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,0,0,12" Height="216">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource RwCard}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Loaded now" Style="{StaticResource RwSectionTitle}" />
+                    <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="LoadedList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,12">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Setup}" Style="{StaticResource RwCaption}" Margin="0,3,0,0" />
+                                            <TextBlock Text="{Binding Usage}" Style="{StaticResource RwCaption}" Margin="0,3,0,0" />
+                                            <TextBlock Text="{Binding Speed}" Style="{StaticResource RwCaption}" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock x:Name="NothingLoaded" Style="{StaticResource RwMuted}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                   TextAlignment="Center" Text="No model is loaded in LM Studio or Ollama." />
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource RwCard}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Programs using VRAM" Style="{StaticResource RwSectionTitle}"
+                               ToolTip="As Windows reports it, the same numbers as Task Manager. Memory shared between programs is counted for each." />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="ProgramList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,20,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="80" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="7" Height="7" Fill="{Binding Dot}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{StaticResource RwTextBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Load}" Foreground="{StaticResource RwTextMutedBrush}" TextAlignment="Right" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Vram}" Foreground="{StaticResource RwTextSecondaryBrush}" TextAlignment="Right" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="3" Style="{StaticResource RwCard}" Padding="4">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="12,10,12,4">
+                    <TextBlock Text="Will it fit?" Style="{StaticResource RwSectionTitle}" Margin="0" />
+                    <TextBlock x:Name="FitBasis" Style="{StaticResource RwMuted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                </DockPanel>
+                <Grid>
+                    <DataGrid x:Name="Library" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None"
+                              Background="Transparent" BorderThickness="0" CanUserAddRows="False" SelectionMode="Single">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Model" Binding="{Binding Name}" Width="2*" MinWidth="200" />
+                            <DataGridTextColumn Header="Quant" Binding="{Binding Quant}" Width="110" />
+                            <DataGridTextColumn Header="File size" Binding="{Binding FileText}" SortMemberPath="FileGb" Width="95" />
+                            <DataGridTextColumn Header="VRAM needed" Binding="{Binding NeedText}" SortMemberPath="NeedGb" Width="160" />
+                            <DataGridTemplateColumn Header="Verdict" SortMemberPath="Order" Width="2*" MinWidth="200">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding VerdictText}" Foreground="{Binding VerdictBrush}" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding VerdictText}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Speed here" Binding="{Binding SpeedText}" SortMemberPath="Speed" Width="110" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="LibraryEmpty" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Text="Start LM Studio or Ollama to list your downloaded models." />
+                </Grid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>
