@@ -1,0 +1,78 @@
+<UserControl x:Class="RigWatch.App.Controls.MetricCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             AllowDrop="True">
+    <Border x:Name="CardBorder" Background="{StaticResource RwCardBrush}" BorderBrush="{StaticResource RwBorderBrush}"
+            BorderThickness="1" CornerRadius="{StaticResource RwCardRadius}" Padding="16,14">
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="Expand" Click="OnExpandMenu" />
+                <MenuItem Header="Pop out" Click="OnPopOut" />
+                <MenuItem Header="Open in History" Click="OnOpenHistory" />
+                <Separator />
+                <MenuItem Header="Hide card" Click="OnHide" />
+            </ContextMenu>
+        </Border.ContextMenu>
+        <Grid>
+            <!-- Compact card. -->
+            <Grid x:Name="CompactView" Background="Transparent" Cursor="Hand">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource RwIconButton}" Padding="3" ToolTip="Pop out"
+                            Click="OnPopOut" Margin="0,-4,-6,0">
+                        <ui:SymbolIcon Symbol="WindowNew20" FontSize="14" />
+                    </Button>
+                    <Border DockPanel.Dock="Right" CornerRadius="4" Padding="6,1" Margin="0,-2,6,0" VerticalAlignment="Center"
+                            Background="{Binding StatusBrush}"
+                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding StatusText}" FontSize="10" FontWeight="Bold" Foreground="#0F1115" />
+                    </Border>
+                    <Ellipse Width="8" Height="8" Fill="{Binding AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Title}" FontSize="13" Foreground="{StaticResource RwTextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DockPanel>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,6,0,0">
+                    <TextBlock Text="{Binding ValueText}" FontFamily="{StaticResource RwDisplayFont}" FontSize="34"
+                               FontWeight="SemiBold" Foreground="{Binding ValueBrush}" />
+                    <TextBlock Text="{Binding Unit}" FontSize="15" Foreground="{StaticResource RwTextSecondaryBrush}"
+                               VerticalAlignment="Bottom" Margin="5,0,0,7" />
+                </StackPanel>
+                <TextBlock Grid.Row="2" Text="{Binding RangeText}" Style="{StaticResource RwMuted}" Margin="0,0,0,6" />
+                <Canvas x:Name="SparkCanvas" Grid.Row="3" ClipToBounds="False" MinHeight="36" SizeChanged="OnSparkSizeChanged">
+                    <Path x:Name="SparkFill" />
+                    <Path x:Name="SparkLine" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                </Canvas>
+            </Grid>
+
+            <!-- Expanded card with the full interactive chart. -->
+            <Grid x:Name="ExpandedView" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource RwIconButton}" ToolTip="Collapse" Click="OnCollapse">
+                        <ui:SymbolIcon Symbol="ArrowMinimize20" FontSize="16" />
+                    </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource RwIconButton}" ToolTip="Pop out" Click="OnPopOut">
+                        <ui:SymbolIcon Symbol="WindowNew20" FontSize="16" />
+                    </Button>
+                    <Ellipse Width="9" Height="9" Fill="{Binding AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Hardware}" Style="{StaticResource RwMuted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <TextBlock Text="{Binding ValueText}" FontSize="16" FontWeight="SemiBold" Foreground="{Binding ValueBrush}"
+                               VerticalAlignment="Center" Margin="16,0,0,0" />
+                    <TextBlock Text="{Binding Unit}" Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                </DockPanel>
+                <ContentPresenter x:Name="ChartHost" Grid.Row="1" />
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

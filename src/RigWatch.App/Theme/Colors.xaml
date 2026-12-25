@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Color x:Key="RwBackgroundColor">#0F1115</Color>
+    <Color x:Key="RwCardColor">#171A21</Color>
+    <Color x:Key="RwCardHoverColor">#1D212A</Color>
+    <Color x:Key="RwBorderColor">#262B36</Color>
+    <Color x:Key="RwGridColor">#222733</Color>
+    <Color x:Key="RwTextColor">#E6E8EE</Color>
+    <Color x:Key="RwTextSecondaryColor">#9AA3B2</Color>
+    <Color x:Key="RwTextMutedColor">#6B7280</Color>
+    <Color x:Key="RwAccentColor">#22D3EE</Color>
+    <Color x:Key="RwOkColor">#4ADE80</Color>
+    <Color x:Key="RwWarnColor">#FBBF24</Color>
+    <Color x:Key="RwCritColor">#F87171</Color>
+    <Color x:Key="RwSessionColor">#A78BFA</Color>
+
+    <SolidColorBrush x:Key="RwBackgroundBrush" Color="{StaticResource RwBackgroundColor}" />
+    <SolidColorBrush x:Key="RwCardBrush" Color="{StaticResource RwCardColor}" />
+    <SolidColorBrush x:Key="RwCardHoverBrush" Color="{StaticResource RwCardHoverColor}" />
+    <SolidColorBrush x:Key="RwBorderBrush" Color="{StaticResource RwBorderColor}" />
+    <SolidColorBrush x:Key="RwGridBrush" Color="{StaticResource RwGridColor}" />
+    <SolidColorBrush x:Key="RwTextBrush" Color="{StaticResource RwTextColor}" />
+    <SolidColorBrush x:Key="RwTextSecondaryBrush" Color="{StaticResource RwTextSecondaryColor}" />
+    <SolidColorBrush x:Key="RwTextMutedBrush" Color="{StaticResource RwTextMutedColor}" />
+    <SolidColorBrush x:Key="RwAccentBrush" Color="{StaticResource RwAccentColor}" />
+    <SolidColorBrush x:Key="RwOkBrush" Color="{StaticResource RwOkColor}" />
+    <SolidColorBrush x:Key="RwWarnBrush" Color="{StaticResource RwWarnColor}" />
+    <SolidColorBrush x:Key="RwCritBrush" Color="{StaticResource RwCritColor}" />
+    <SolidColorBrush x:Key="RwSessionBrush" Color="{StaticResource RwSessionColor}" />
+    <SolidColorBrush x:Key="RwSessionSoftBrush" Color="#2A2440" />
+
+    <FontFamily x:Key="RwFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="RwDisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <CornerRadius x:Key="RwCardRadius">10</CornerRadius>
+</ResourceDictionary>

@@ -1,0 +1,213 @@
+<UserControl x:Class="RigWatch.App.Views.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:local="clr-namespace:RigWatch.App.Views">
+    <Grid Margin="28,20,28,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="SavedText" Style="{StaticResource RwMuted}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ui:Button Content="Revert" Click="OnRevert" Margin="0,0,8,0" />
+                <ui:Button Content="Save" Appearance="Primary" Icon="{ui:SymbolIcon Save20}" Click="OnSave" />
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="Settings" Style="{StaticResource RwPageTitle}" />
+                <TextBlock Text="Changes apply when you press Save." Style="{StaticResource RwMuted}" Margin="0,2,0,0" />
+            </StackPanel>
+        </DockPanel>
+
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,8,24">
+            <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+
+                <!-- Sampling and history -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Sampling and history" Style="{StaticResource RwSectionTitle}" />
+                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,12"
+                                   Text="Sensors are read every few seconds so short spikes are caught. The history interval sets how often a min/avg/max row is written for long-term charts. Throttling and alerts are always recorded immediately." />
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <TextBlock Text="Read sensors every" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="PollCombo" Width="160" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,8">
+                                <TextBlock Text="History interval" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="IntervalCombo" Width="160" SelectionChanged="OnIntervalChanged" />
+                            </StackPanel>
+                            <StackPanel x:Name="CustomIntervalPanel" Margin="0,0,24,8" Visibility="Collapsed">
+                                <TextBlock Text="Custom minutes" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="CustomIntervalBox" Width="110" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Retention -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Data retention" Style="{StaticResource RwSectionTitle}" />
+                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,12"
+                                   Text="10-second detail lets you zoom into a single LLM run. History rows that expire are rolled up into hourly rows before they are deleted." />
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <TextBlock Text="10-second detail (days)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="FineDaysBox" Width="150" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <TextBlock Text="History interval rows (days)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="HistoryDaysBox" Width="150" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <TextBlock Text="Hourly rollups (days)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="LongDaysBox" Width="150" />
+                            </StackPanel>
+                        </WrapPanel>
+                        <DockPanel Margin="0,6,0,0">
+                            <ui:Button DockPanel.Dock="Right" Content="Clean up now" Click="OnCleanup" />
+                            <TextBlock x:Name="DbInfoText" Style="{StaticResource RwMuted}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Alerts -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Alerts" Style="{StaticResource RwSectionTitle}" />
+                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,12"
+                                   Text="An alert fires when a reading stays at or above the threshold for the sustain time. The cooldown stops the same alert from repeating." />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="60" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="120" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="1" Text="Rule" Style="{StaticResource RwMuted}" />
+                            <TextBlock Grid.Column="2" Text="Threshold" Style="{StaticResource RwMuted}" />
+                            <TextBlock Grid.Column="3" Text="Sustain (s)" Style="{StaticResource RwMuted}" />
+                            <TextBlock Grid.Column="4" Text="Cooldown (s)" Style="{StaticResource RwMuted}" />
+                            <TextBlock Grid.Column="5" Text="Severity" Style="{StaticResource RwMuted}" />
+                        </Grid>
+                        <ItemsControl x:Name="RulesList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="60" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="120" />
+                                        </Grid.ColumnDefinitions>
+                                        <ui:ToggleSwitch IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource RwTextBrush}" />
+                                            <TextBlock Text="{Binding SensorKey}" Style="{StaticResource RwMuted}" FontSize="11" />
+                                        </StackPanel>
+                                        <TextBox Grid.Column="2" Text="{Binding Threshold, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="3" Text="{Binding SustainSeconds, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="4" Text="{Binding CooldownSeconds, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
+                                        <ComboBox Grid.Column="5" SelectedItem="{Binding Severity}"
+                                                  ItemsSource="{Binding Source={x:Static local:SettingsPage.Severities}}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="HiddenRulesText" Style="{StaticResource RwMuted}" Margin="0,8,0,0" Visibility="Collapsed" />
+                        <CheckBox x:Name="ToastCheck" Content="Show Windows notifications for warning and critical alerts" Margin="0,12,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Phone and Discord alerts -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel>
+                            <ui:ToggleSwitch x:Name="RemoteToggle" DockPanel.Dock="Right" />
+                            <TextBlock Text="Phone and Discord alerts" Style="{StaticResource RwSectionTitle}" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,12"
+                                   Text="Get pushed when something goes wrong while you're away from the PC. For your phone, install the free ntfy app, subscribe to a hard-to-guess topic name, and enter the same name here. For Discord, create a webhook in a channel's settings (Integrations, then Webhooks) and paste its URL." />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="180" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="ntfy topic (or full topic URL)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="NtfyBox" PlaceholderText="e.g. rigwatch-jose-7f3k" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Discord webhook URL" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ui:TextBox x:Name="DiscordBox" PlaceholderText="https://discord.com/api/webhooks/…" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Send alerts that are" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="RemoteSeverityCombo">
+                                    <ComboBoxItem Content="Critical only" />
+                                    <ComboBoxItem Content="Warning and above" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <ui:Button x:Name="TestRemoteButton" Content="Send test message" Icon="{ui:SymbolIcon Send20}" Click="OnTestRemote" />
+                            <TextBlock x:Name="RemoteResultText" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- LLM runtimes -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="LLM runtimes" Style="{StaticResource RwSectionTitle}" />
+                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,10"
+                                   Text="Process names that count as a local LLM, one per line (without .exe). A session starts when one is running and the GPU is above 20% load, and ends after 2 minutes idle." />
+                        <TextBox x:Name="ProcessesBox" AcceptsReturn="True" MinHeight="120" TextWrapping="NoWrap"
+                                 VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" />
+                    </StackPanel>
+                </Border>
+
+                <!-- CPU and board sensors -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel>
+                            <ui:ToggleSwitch x:Name="CpuToggle" DockPanel.Dock="Right" />
+                            <TextBlock Text="CPU, motherboard and drive temperatures" Style="{StaticResource RwSectionTitle}" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,8"
+                                   Text="These sensors are read through the PawnIO driver and need RigWatch to run as administrator. GPU, VRAM, power, CPU load and RAM work without them." />
+                        <Border Background="#1E1B12" BorderBrush="#4A3D14" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource RwWarnBrush}" FontSize="12"
+                                       Text="Anti-cheat note: kernel anti-cheats scan installed drivers even while RigWatch is closed. PawnIO 2.1.0 and later is not blocked by FACEIT, and no current block is known for Vanguard or Easy Anti-Cheat. If a game ever complains, run: winget upgrade namazso.PawnIO, or remove it with: winget uninstall namazso.PawnIO" />
+                        </Border>
+                        <TextBlock x:Name="CpuStatusText" Style="{StaticResource RwCaption}" Margin="0,0,0,8" />
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button x:Name="ElevateButton" Content="Restart as administrator" Click="OnRestartElevated" Margin="0,0,8,0" />
+                            <ui:Button Content="Copy PawnIO uninstall command" Click="OnCopyUninstall" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- App -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="App" Style="{StaticResource RwSectionTitle}" />
+                        <CheckBox x:Name="StartWithWindowsCheck" Content="Start RigWatch when I sign in" Margin="0,4" />
+                        <CheckBox x:Name="StartMinimizedCheck" Content="Start minimized to the tray" Margin="0,4" />
+                        <TextBlock Style="{StaticResource RwMuted}" Margin="0,8,0,0" x:Name="PathsText" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

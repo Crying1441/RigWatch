@@ -1,0 +1,355 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using RigWatch.Core.Model;
+using RigWatch.Core.Sampling;
+
+namespace RigWatch.Core.Storage;
+
+/// <summary>
+/// SQLite storage. Each call opens a pooled connection, so the sampler thread can write while the UI
+/// reads from background tasks (WAL mode).
+/// </summary>
+public sealed class RigWatchDb
+{
+    private const int SchemaVersion = 1;
+    private readonly string _connectionString;
+    private readonly ConcurrentDictionary<string, long> _sensorIds = new();
+
+    public RigWatchDb(string path)
+    {
+        Path = path;
+        var dir = System.IO.Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Private,
+            Pooling = true,
+        }.ToString();
+        Initialize();
+    }
+
+    public string Path { get; }
+
+    public static string DefaultPath => System.IO.Path.Combine(RigWatchPaths.DataDir, "rigwatch.db");
+
+    private SqliteConnection Open()
+    {
+        var c = new SqliteConnection(_connectionString);
+        c.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "PRAGMA busy_timeout=5000;";
+        cmd.ExecuteNonQuery();
+        return c;
+    }
+
+    private void Initialize()
+    {
+        using var c = Open();
+        Exec(c, """
+            PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
+            CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE IF NOT EXISTS sensors(
+                id INTEGER PRIMARY KEY,
+                key TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                unit TEXT NOT NULL,
+                hardware TEXT NOT NULL,
+                category TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS buckets(
+                tier INTEGER NOT NULL,
+                sensor_id INTEGER NOT NULL,
+                ts_start INTEGER NOT NULL,
+                interval_s INTEGER NOT NULL,
+                min REAL NOT NULL,
+                avg REAL NOT NULL,
+                max REAL NOT NULL,
+                samples INTEGER NOT NULL,
+                PRIMARY KEY(tier, sensor_id, ts_start)) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS events(
+                id INTEGER PRIMARY KEY,
+                ts INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                severity INTEGER NOT NULL,
+                sensor_key TEXT,
+                value REAL,
+                message TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS ix_events_ts ON events(ts);
+            CREATE TABLE IF NOT EXISTS llm_sessions(
+                id INTEGER PRIMARY KEY,
+                process TEXT NOT NULL,
+                start_ts INTEGER NOT NULL,
+                end_ts INTEGER,
+                summary_json TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS ix_sessions_start ON llm_sessions(start_ts);
+            """);
+        Exec(c, $"INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '{SchemaVersion}');");
+    }
+
+    private static void Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
+
+    // ---------------------------------------------------------------- sensors
+
+    public void EnsureSensors(IEnumerable<SensorInfo> sensors)
+    {
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        foreach (var s in sensors)
+        {
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO sensors(key, name, unit, hardware, category) VALUES($k, $n, $u, $h, $c)
+                ON CONFLICT(key) DO UPDATE SET name=excluded.name, unit=excluded.unit, hardware=excluded.hardware, category=excluded.category
+                RETURNING id;
+                """;
+            cmd.Parameters.AddWithValue("$k", s.Key);
+            cmd.Parameters.AddWithValue("$n", s.Name);
+            cmd.Parameters.AddWithValue("$u", s.Unit);
+            cmd.Parameters.AddWithValue("$h", s.Hardware);
+            cmd.Parameters.AddWithValue("$c", s.Category.ToString());
+            _sensorIds[s.Key] = (long)cmd.ExecuteScalar()!;
+        }
+        tx.Commit();
+    }
+
+    public IReadOnlyList<SensorInfo> GetSensors()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT id, key, name, unit, hardware, category FROM sensors ORDER BY key;";
+        using var r = cmd.ExecuteReader();
+        var list = new List<SensorInfo>();
+        while (r.Read())
+        {
+            _sensorIds[r.GetString(1)] = r.GetInt64(0);
+            Enum.TryParse<SensorCategory>(r.GetString(5), out var cat);
+            list.Add(new SensorInfo(r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), cat));
+        }
+        return list;
+    }
+
+    private long? SensorId(string key)
+    {
+        if (_sensorIds.TryGetValue(key, out var id))
+            return id;
+        GetSensors();
+        return _sensorIds.TryGetValue(key, out id) ? id : null;
+    }
+
+    // ---------------------------------------------------------------- buckets
+
+    /// <summary>
+    /// Upserts buckets. A row for an existing bucket (same tier, sensor and start) is merged rather than
+    /// replaced, so a bucket flushed on exit resumes cleanly when the app restarts inside it.
+    /// </summary>
+    public void WriteBuckets(IReadOnlyCollection<BucketRow> rows)
+    {
+        if (rows.Count == 0)
+            return;
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO buckets(tier, sensor_id, ts_start, interval_s, min, avg, max, samples)
+            VALUES($t, $s, $ts, $i, $mn, $av, $mx, $n)
+            ON CONFLICT(tier, sensor_id, ts_start) DO UPDATE SET
+                interval_s = MAX(interval_s, excluded.interval_s),
+                min = MIN(min, excluded.min),
+                max = MAX(max, excluded.max),
+                avg = (avg * samples + excluded.avg * excluded.samples) / (samples + excluded.samples),
+                samples = samples + excluded.samples;
+            """;
+        var pT = cmd.Parameters.Add("$t", SqliteType.Integer);
+        var pS = cmd.Parameters.Add("$s", SqliteType.Integer);
+        var pTs = cmd.Parameters.Add("$ts", SqliteType.Integer);
+        var pI = cmd.Parameters.Add("$i", SqliteType.Integer);
+        var pMn = cmd.Parameters.Add("$mn", SqliteType.Real);
+        var pAv = cmd.Parameters.Add("$av", SqliteType.Real);
+        var pMx = cmd.Parameters.Add("$mx", SqliteType.Real);
+        var pN = cmd.Parameters.Add("$n", SqliteType.Integer);
+        cmd.Prepare();
+        foreach (var row in rows)
+        {
+            if (SensorId(row.Key) is not { } id)
+                continue;
+            pT.Value = (int)row.Tier;
+            pS.Value = id;
+            pTs.Value = row.StartMs;
+            pI.Value = row.IntervalSeconds;
+            pMn.Value = row.Min;
+            pAv.Value = row.Avg;
+            pMx.Value = row.Max;
+            pN.Value = row.Samples;
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    public IReadOnlyList<BucketPoint> QueryBuckets(string key, Tier tier, long fromMs, long toMs)
+    {
+        if (SensorId(key) is not { } id)
+            return Array.Empty<BucketPoint>();
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT ts_start, interval_s, min, avg, max FROM buckets
+            WHERE tier=$t AND sensor_id=$s AND ts_start >= $from AND ts_start <= $to
+            ORDER BY ts_start;
+            """;
+        cmd.Parameters.AddWithValue("$t", (int)tier);
+        cmd.Parameters.AddWithValue("$s", id);
+        cmd.Parameters.AddWithValue("$from", fromMs);
+        cmd.Parameters.AddWithValue("$to", toMs);
+        using var r = cmd.ExecuteReader();
+        var list = new List<BucketPoint>();
+        while (r.Read())
+            list.Add(new BucketPoint(r.GetInt64(0), r.GetInt32(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4)));
+        return list;
+    }
+
+    public long? EarliestTimestamp()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT MIN(ts_start) FROM buckets;";
+        return cmd.ExecuteScalar() is long v ? v : null;
+    }
+
+    // ---------------------------------------------------------------- events
+
+    public long AddEvent(EventRecord e)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO events(ts, kind, severity, sensor_key, value, message)
+            VALUES($ts, $k, $sev, $sk, $v, $m) RETURNING id;
+            """;
+        cmd.Parameters.AddWithValue("$ts", e.TimestampMs);
+        cmd.Parameters.AddWithValue("$k", e.Kind);
+        cmd.Parameters.AddWithValue("$sev", (int)e.Severity);
+        cmd.Parameters.AddWithValue("$sk", (object?)e.SensorKey ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$v", (object?)e.Value ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$m", e.Message);
+        return (long)cmd.ExecuteScalar()!;
+    }
+
+    public IReadOnlyList<EventRecord> QueryEvents(long fromMs, long toMs, Severity minSeverity = Severity.Info,
+        string? sensorKey = null, int limit = 5000)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT id, ts, kind, severity, sensor_key, value, message FROM events
+            WHERE ts >= $from AND ts <= $to AND severity >= $sev {(sensorKey != null ? "AND sensor_key = $sk" : "")}
+            ORDER BY ts DESC LIMIT $lim;
+            """;
+        cmd.Parameters.AddWithValue("$from", fromMs);
+        cmd.Parameters.AddWithValue("$to", toMs);
+        cmd.Parameters.AddWithValue("$sev", (int)minSeverity);
+        cmd.Parameters.AddWithValue("$lim", limit);
+        if (sensorKey != null)
+            cmd.Parameters.AddWithValue("$sk", sensorKey);
+        using var r = cmd.ExecuteReader();
+        var list = new List<EventRecord>();
+        while (r.Read())
+        {
+            list.Add(new EventRecord(r.GetInt64(0), r.GetInt64(1), r.GetString(2), (Severity)r.GetInt32(3),
+                r.IsDBNull(4) ? null : r.GetString(4), r.IsDBNull(5) ? null : r.GetDouble(5), r.GetString(6)));
+        }
+        return list;
+    }
+
+    // ---------------------------------------------------------------- sessions
+
+    public long InsertSession(string process, long startMs, LlmSessionSummary summary)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO llm_sessions(process, start_ts, end_ts, summary_json) VALUES($p, $s, NULL, $j) RETURNING id;";
+        cmd.Parameters.AddWithValue("$p", process);
+        cmd.Parameters.AddWithValue("$s", startMs);
+        cmd.Parameters.AddWithValue("$j", JsonSerializer.Serialize(summary));
+        return (long)cmd.ExecuteScalar()!;
+    }
+
+    public void UpdateSession(long id, long? endMs, LlmSessionSummary summary)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "UPDATE llm_sessions SET end_ts=$e, summary_json=$j WHERE id=$id;";
+        cmd.Parameters.AddWithValue("$e", (object?)endMs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$j", JsonSerializer.Serialize(summary));
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Closes sessions left open by a crash, using the last summary update as the end time.</summary>
+    public int CloseOrphanedSessions()
+    {
+        var open = QuerySessions(0, long.MaxValue).Where(s => s.EndMs == null).ToList();
+        foreach (var s in open)
+        {
+            var end = Math.Max(s.Summary.EndMs, s.StartMs);
+            UpdateSession(s.Id, end, s.Summary);
+        }
+        return open.Count;
+    }
+
+    public IReadOnlyList<LlmSessionRecord> QuerySessions(long fromMs, long toMs)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, process, start_ts, end_ts, summary_json FROM llm_sessions
+            WHERE start_ts <= $to AND COALESCE(end_ts, $to) >= $from
+            ORDER BY start_ts DESC;
+            """;
+        cmd.Parameters.AddWithValue("$from", fromMs);
+        cmd.Parameters.AddWithValue("$to", toMs);
+        using var r = cmd.ExecuteReader();
+        var list = new List<LlmSessionRecord>();
+        while (r.Read())
+        {
+            var summary = JsonSerializer.Deserialize<LlmSessionSummary>(r.GetString(4)) ?? new LlmSessionSummary();
+            list.Add(new LlmSessionRecord(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.IsDBNull(3) ? null : r.GetInt64(3), summary));
+        }
+        return list;
+    }
+
+    // ---------------------------------------------------------------- retention
+
+    internal int ExecuteNonQuery(string sql, params (string Name, object Value)[] parameters)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        foreach (var (name, value) in parameters)
+            cmd.Parameters.AddWithValue(name, value);
+        return cmd.ExecuteNonQuery();
+    }
+
+    public long FileSizeBytes()
+    {
+        long total = 0;
+        foreach (var suffix in new[] { "", "-wal", "-shm" })
+        {
+            var f = new FileInfo(Path + suffix);
+            if (f.Exists)
+                total += f.Length;
+        }
+        return total;
+    }
+}

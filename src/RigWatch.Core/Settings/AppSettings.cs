@@ -1,0 +1,139 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RigWatch.Core.Model;
+using RigWatch.Core.Rules;
+using RigWatch.Core.Sessions;
+using RigWatch.Core.Storage;
+
+namespace RigWatch.Core.Settings;
+
+public sealed class DashboardCard
+{
+    public string Key { get; set; } = "";
+    public bool Visible { get; set; } = true;
+}
+
+public sealed class SavedView
+{
+    public string Name { get; set; } = "";
+    public List<string> Keys { get; set; } = new();
+}
+
+/// <summary>Push alerts to a phone (ntfy) and/or a Discord channel.</summary>
+public sealed class RemoteAlertSettings
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>An ntfy topic name (sent via ntfy.sh) or a full topic URL on any ntfy server.</summary>
+    public string Ntfy { get; set; } = "";
+
+    public string DiscordWebhookUrl { get; set; } = "";
+    public Severity MinSeverity { get; set; } = Severity.Critical;
+}
+
+public sealed class AppSettings
+{
+    public static readonly int[] HistoryIntervalPresets = { 1, 2, 5, 8, 10, 15, 30 };
+
+    /// <summary>Fast poll rate, 1 to 5 seconds.</summary>
+    public int PollSeconds { get; set; } = 1;
+
+    /// <summary>History-tier bucket size in minutes. Any positive value is allowed; presets are offered in the UI.</summary>
+    public int HistoryIntervalMinutes { get; set; } = 5;
+
+    public int FineRetentionDays { get; set; } = 7;
+    public int HistoryRetentionDays { get; set; } = 90;
+    public int LongRetentionDays { get; set; } = 730;
+
+    public bool CpuSensorsEnabled { get; set; }
+    public bool StartWithWindows { get; set; }
+    public bool StartMinimized { get; set; }
+    public bool ToastNotifications { get; set; } = true;
+
+    public List<string> LlmProcesses { get; set; } = LlmProcessWatcher.DefaultNames.ToList();
+    public string OllamaUrl { get; set; } = LlmModelProbe.DefaultOllamaUrl;
+    public string LmStudioUrl { get; set; } = LlmModelProbe.DefaultLmStudioUrl;
+    public RemoteAlertSettings RemoteAlerts { get; set; } = new();
+    public List<AlertRule> AlertRules { get; set; } = AlertRule.Defaults();
+    public List<DashboardCard> DashboardCards { get; set; } = DefaultCards();
+    public List<SavedView> SavedViews { get; set; } = DefaultViews();
+
+    public RetentionPolicy Retention => new(
+        Math.Max(1, FineRetentionDays), Math.Max(1, HistoryRetentionDays), Math.Max(1, LongRetentionDays));
+
+    public void Normalize()
+    {
+        PollSeconds = Math.Clamp(PollSeconds, 1, 5);
+        HistoryIntervalMinutes = Math.Clamp(HistoryIntervalMinutes, 1, 24 * 60);
+        LlmProcesses ??= new();
+        RemoteAlerts ??= new();
+        RemoteAlerts.Ntfy ??= "";
+        RemoteAlerts.DiscordWebhookUrl ??= "";
+        if (string.IsNullOrWhiteSpace(OllamaUrl)) OllamaUrl = LlmModelProbe.DefaultOllamaUrl;
+        if (string.IsNullOrWhiteSpace(LmStudioUrl)) LmStudioUrl = LlmModelProbe.DefaultLmStudioUrl;
+        AlertRules ??= AlertRule.Defaults();
+        DashboardCards ??= DefaultCards();
+        SavedViews ??= DefaultViews();
+
+        foreach (var def in AlertRule.Defaults().Where(d => AlertRules.All(r => r.Id != d.Id)))
+            AlertRules.Add(def);
+        foreach (var card in DefaultCards().Where(d => DashboardCards.All(c => c.Key != d.Key)))
+            DashboardCards.Add(card);
+    }
+
+    public static List<DashboardCard> DefaultCards() => new[]
+    {
+        SensorKeys.GpuTempCore, SensorKeys.GpuTempHotspot, SensorKeys.GpuTempMemory, SensorKeys.GpuPower,
+        SensorKeys.GpuVramUsed, SensorKeys.GpuLoadCore, SensorKeys.GpuFanPct, SensorKeys.CpuLoadTotal,
+        SensorKeys.RamUsed, SensorKeys.CpuTempPackage,
+    }.Select(k => new DashboardCard { Key = k }).ToList();
+
+    public static List<SavedView> DefaultViews() => new()
+    {
+        new() { Name = "GPU thermals", Keys = { SensorKeys.GpuTempCore, SensorKeys.GpuTempHotspot, SensorKeys.GpuTempMemory, SensorKeys.GpuFanPct } },
+        new() { Name = "LLM load", Keys = { SensorKeys.GpuTempCore, SensorKeys.GpuLoadCore, SensorKeys.GpuPower, SensorKeys.GpuVramPct } },
+        new() { Name = "CPU and memory", Keys = { SensorKeys.CpuTempPackage, SensorKeys.CpuLoadTotal, SensorKeys.RamPct, SensorKeys.RamCommitPct } },
+    };
+
+    public AppSettings Clone() =>
+        JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(this, SettingsStore.JsonOptions), SettingsStore.JsonOptions)!;
+}
+
+public static class SettingsStore
+{
+    internal static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public static string DefaultPath => Path.Combine(RigWatchPaths.DataDir, "settings.json");
+
+    public static AppSettings Load(string? path = null)
+    {
+        path ??= DefaultPath;
+        AppSettings settings;
+        try
+        {
+            settings = File.Exists(path)
+                ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), JsonOptions) ?? new AppSettings()
+                : new AppSettings();
+        }
+        catch (JsonException)
+        {
+            File.Copy(path, path + ".bad", overwrite: true);
+            settings = new AppSettings();
+        }
+        settings.Normalize();
+        return settings;
+    }
+
+    public static void Save(AppSettings settings, string? path = null)
+    {
+        path ??= DefaultPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(settings, JsonOptions));
+        File.Move(tmp, path, overwrite: true);
+    }
+}

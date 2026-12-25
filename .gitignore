@@ -1,0 +1,22 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+dist/
+TestResults/
+*.binlog
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Local data and secrets (settings.json holds your Discord webhook URL)
+settings.json
+settings.json.bad
+*.db
+*.db-shm
+*.db-wal
+*.log
+.env

@@ -1,0 +1,78 @@
+<UserControl x:Class="RigWatch.App.Views.SessionsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:RigWatch.App.Controls"
+             xmlns:sp="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF">
+    <Grid Margin="28,20,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" MinHeight="160" />
+            <RowDefinition Height="14" />
+            <RowDefinition Height="3*" MinHeight="260" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <ui:Button DockPanel.Dock="Right" Content="Refresh" Icon="{ui:SymbolIcon ArrowClockwise20}" Click="OnRefresh"
+                       VerticalAlignment="Center" />
+            <StackPanel>
+                <TextBlock Text="LLM sessions" Style="{StaticResource RwPageTitle}" />
+                <TextBlock Style="{StaticResource RwMuted}" Margin="0,2,0,0"
+                           Text="Select a session to chart it. Ctrl+click a second session to compare the two runs." />
+            </StackPanel>
+        </DockPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource RwCard}" Padding="4">
+            <Grid>
+                <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
+                          HeadersVisibility="Column" GridLinesVisibility="None" SelectionChanged="OnSelectionChanged"
+                          Background="Transparent" BorderThickness="0" CanUserAddRows="False">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="150" />
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="120" />
+                        <DataGridTextColumn Header="Runtime" Binding="{Binding Process}" Width="110" />
+                        <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="2*" MinWidth="200" />
+                        <DataGridTextColumn Header="Peak GPU" Binding="{Binding PeakCore}" Width="90" />
+                        <DataGridTextColumn Header="Peak memory" Binding="{Binding PeakMemory}" Width="105" />
+                        <DataGridTextColumn Header="Peak VRAM" Binding="{Binding PeakVram}" Width="100" />
+                        <DataGridTextColumn Header="Avg power" Binding="{Binding AvgPower}" Width="95" />
+                        <DataGridTextColumn Header="Throttled" Binding="{Binding Throttled}" Width="110" />
+                        <DataGridTextColumn Header="Energy" Binding="{Binding Energy}" Width="*" MinWidth="80" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="EmptyText" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextAlignment="Center" Visibility="Collapsed"
+                           Text="No LLM sessions yet. A session starts when a runtime from Settings is running and the GPU is busy." />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="3" Style="{StaticResource RwCard}">
+            <Grid>
+                <Grid x:Name="SingleView">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="SingleTitle" Style="{StaticResource RwSectionTitle}" />
+                    <controls:TimeSeriesChart x:Name="SessionChart" Grid.Row="1" />
+                </Grid>
+                <Grid x:Name="CompareView" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,8">
+                        <ComboBox x:Name="MetricCombo" DockPanel.Dock="Right" Width="220" DisplayMemberPath="Name"
+                                  SelectedValuePath="Key" SelectionChanged="OnMetricChanged" />
+                        <TextBlock Text="Compare sessions" Style="{StaticResource RwSectionTitle}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <WrapPanel x:Name="CompareLegend" Grid.Row="1" Margin="0,0,0,6" />
+                    <sp:WpfPlot x:Name="ComparePlot" Grid.Row="2" />
+                </Grid>
+                <TextBlock x:Name="PickText" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Text="Select a session above" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
