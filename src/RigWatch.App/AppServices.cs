@@ -72,6 +72,21 @@ public sealed class AppServices
         SettingsChanged?.Invoke();
     }
 
+    /// <summary>Changes only the overlay's settings, e.g. from the tray menu.</summary>
+    public void UpdateOverlay(Action<OverlaySettings> change)
+    {
+        var settings = Settings.Clone();
+        change(settings.Overlay);
+        UpdateSettings(settings);
+    }
+
+    /// <summary>Remembers where the overlay was dropped. Nothing else depends on it, so nobody is notified.</summary>
+    public void SaveOverlayPosition(double left, double top)
+    {
+        (Settings.Overlay.Left, Settings.Overlay.Top) = (left, top);
+        SettingsStore.Save(Settings);
+    }
+
     public void ShowHistory(string? key, long fromMs, long toMs) => NavigateToHistory?.Invoke(key, fromMs, toMs);
 
     public void ShowSession(long id) => NavigateToSession?.Invoke(id);

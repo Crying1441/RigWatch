@@ -77,7 +77,7 @@
                             </ItemsControl>
                         </ScrollViewer>
                         <TextBlock x:Name="NothingLoaded" Style="{StaticResource RwMuted}" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                   TextAlignment="Center" Text="No model is loaded in LM Studio or Ollama." />
+                                   TextAlignment="Center" Text="No loaded model found." />
                     </Grid>
                 </DockPanel>
             </Border>
@@ -136,7 +136,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="LibraryEmpty" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Text="Start LM Studio or Ollama to list your downloaded models." />
+                               Text="Start LM Studio or Ollama to list your downloaded models. Other apps don't offer their list." />
                 </Grid>
             </DockPanel>
         </Border>

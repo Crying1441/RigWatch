@@ -16,6 +16,8 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,14">
             <ui:Button DockPanel.Dock="Right" Content="Refresh" Icon="{ui:SymbolIcon ArrowClockwise20}" Click="OnRefresh"
                        VerticalAlignment="Center" />
+            <ComboBox x:Name="AppFilter" DockPanel.Dock="Right" Width="170" Margin="0,0,8,0" VerticalAlignment="Center"
+                      SelectionChanged="OnFilterChanged" ToolTip="Show one app's sessions and totals" />
             <StackPanel>
                 <TextBlock Text="LLM sessions" Style="{StaticResource RwPageTitle}" />
                 <TextBlock Style="{StaticResource RwMuted}" Margin="0,2,0,0"
@@ -57,18 +59,17 @@
                           HeadersVisibility="Column" GridLinesVisibility="None" SelectionChanged="OnSelectionChanged"
                           Background="Transparent" BorderThickness="0" CanUserAddRows="False">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" SortMemberPath="Record.StartMs" Width="135" />
-                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" SortMemberPath="Record.Summary.DurationSeconds" Width="105" />
-                        <DataGridTextColumn Header="Model" Binding="{Binding Label}" Width="*" MinWidth="230" />
-                        <DataGridTextColumn Header="Speed" Binding="{Binding Speed}" SortMemberPath="Record.Summary.AvgTokensPerSecond" Width="90" />
-                        <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens}" SortMemberPath="Record.Summary.OutputTokens" Width="84" />
-                        <DataGridTextColumn Header="J / token" Binding="{Binding PerToken}" SortMemberPath="Record.Summary.JoulesPerToken" Width="84" />
-                        <DataGridTextColumn Header="Energy" Binding="{Binding Energy}" SortMemberPath="Record.Summary.EnergyWh" Width="80" />
-                        <DataGridTextColumn Header="Cost" Binding="{Binding Cost}" SortMemberPath="Record.Summary.EnergyWh" Width="72" />
-                        <DataGridTextColumn Header="Peak GPU" Binding="{Binding PeakCore}" SortMemberPath="Record.Summary.PeakGpuCore" Width="85" />
-                        <DataGridTextColumn Header="Peak mem." Binding="{Binding PeakMemory}" SortMemberPath="Record.Summary.PeakMemoryJunction" Width="90" />
+                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" SortMemberPath="Record.StartMs" Width="112" />
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" SortMemberPath="Record.Summary.DurationSeconds" Width="86" />
+                        <DataGridTextColumn Header="App" Binding="{Binding App}" Width="88" />
+                        <DataGridTextColumn Header="Model" Binding="{Binding Label}" Width="*" MinWidth="205" />
+                        <DataGridTextColumn Header="tok/s" Binding="{Binding Speed}" SortMemberPath="Record.Summary.AvgTokensPerSecond" Width="66" />
+                        <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens}" SortMemberPath="Record.Summary.OutputTokens" Width="82" />
+                        <DataGridTextColumn Header="J / token" Binding="{Binding PerToken}" SortMemberPath="Record.Summary.JoulesPerToken" Width="82" />
+                        <DataGridTextColumn Header="Energy" Binding="{Binding Energy}" SortMemberPath="Record.Summary.EnergyWh" Width="124" />
+                        <DataGridTextColumn Header="Peak GPU / mem." Binding="{Binding PeakTemperatures}" SortMemberPath="Record.Summary.PeakGpuCore" Width="130" />
                         <DataGridTextColumn Header="Peak VRAM" Binding="{Binding PeakVram}" SortMemberPath="Record.Summary.PeakVramGb" Width="100" />
-                        <DataGridTextColumn Header="Throttled" Binding="{Binding Throttled}" Width="95" />
+                        <DataGridTextColumn Header="Throttled" Binding="{Binding Throttled}" Width="92" />
                     </DataGrid.Columns>
                 </DataGrid>
                 <TextBlock x:Name="EmptyText" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"

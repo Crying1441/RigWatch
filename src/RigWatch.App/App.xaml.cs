@@ -26,6 +26,7 @@ public partial class App : Application
     private MonitorService? _monitor;
     private TrayIcon? _tray;
     private MainWindow? _window;
+    private OverlayWindow? _overlay;
     private volatile bool _exiting;
 
     private static string LogPath => Path.Combine(Path.GetDirectoryName(SettingsStore.DefaultPath)!, "rigwatch.log");
@@ -78,7 +79,11 @@ public partial class App : Application
         var services = new AppServices(_monitor, settings, settings.CpuSensorsEnabled && !elevated);
         AppServices.Initialize(services);
 
-        _tray = new TrayIcon(ShowMain, paused => _monitor.Sampler.IsPaused = paused, ExitApp);
+        _tray = new TrayIcon(ShowMain, paused =>
+        {
+            _monitor.Sampler.IsPaused = paused;
+            _overlay?.SetPaused(paused);
+        }, shown => services.UpdateOverlay(o => o.Enabled = shown), through => services.UpdateOverlay(o => o.ClickThrough = through), ExitApp);
         services.Tick += sample =>
         {
             var level = _monitor.Alerts.ActiveLevels().Values.Cast<Severity?>().DefaultIfEmpty(null).Max();
@@ -108,6 +113,13 @@ public partial class App : Application
             EnsureWindow().Show();
         }
 
+        // Not during a capture run, which must stay off the screen.
+        if (captureDir == null)
+        {
+            services.SettingsChanged += ApplyOverlay;
+            ApplyOverlay();
+        }
+
         _monitor.Start();
         StartShowListener();
         StartTrimTimer();
@@ -128,6 +140,26 @@ public partial class App : Application
                 _ = TrimSoonAsync();
         };
         return _window;
+    }
+
+    private void ApplyOverlay()
+    {
+        var s = AppServices.Current.Settings.Overlay;
+        _tray?.ShowOverlayState(s.Enabled, s.ClickThrough);
+        if (!s.Enabled)
+        {
+            _overlay?.Close();
+            _overlay = null;
+            return;
+        }
+        if (_overlay != null)
+        {
+            _overlay.Apply();
+            return;
+        }
+        _overlay = new OverlayWindow(ShowMain);
+        _overlay.SetPaused(_monitor?.Sampler.IsPaused == true);
+        _overlay.Show();
     }
 
     private void StartTrimTimer()
@@ -189,7 +221,8 @@ public partial class App : Application
             ("events", () => _window!.Navigate("events")),
             ("settings", () => _window!.Navigate("settings")),
             ("settings-alerts", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(330)),
-            ("settings-llm", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(1050)),
+            ("settings-llm", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(1330)),
+            ("settings-overlay", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(980)),
         };
         try
         {
@@ -201,6 +234,15 @@ public partial class App : Application
                 go();
                 await Task.Delay(3000);
                 _window!.SaveSnapshot(Path.Combine(dir, name + ".png"));
+            }
+            if (only == null || only.Contains("overlay"))
+            {
+                var overlay = new OverlayWindow(() => { });
+                overlay.Show();
+                overlay.Left = -20000;
+                await Task.Delay(1500);
+                RigWatch.App.MainWindow.SaveSnapshot(overlay, Path.Combine(dir, "overlay.png"));
+                overlay.Close();
             }
         }
         catch (Exception ex)

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using RigWatch.App.Theme;
 using RigWatch.Core.Model;
+using RigWatch.Core.Sensors;
 using RigWatch.Core.Sessions;
 
 namespace RigWatch.App.Views;
@@ -61,7 +62,7 @@ public partial class ModelsPage : UserControl
         if (monitor.Latest is not { } s || monitor.Capacity(SensorKeys.GpuVramUsed) is not { } capacity
             || s.Get(SensorKeys.GpuVramUsed) is not { } used)
         {
-            UsedText.Text = "No NVIDIA GPU detected";
+            UsedText.Text = "No supported graphics card found";
             return;
         }
 
@@ -83,11 +84,11 @@ public partial class ModelsPage : UserControl
                          + "a shorter context, a smaller quant or closing other programs brings it back.";
 
         var state = monitor.Runtimes.State;
-        LoadedList.ItemsSource = state.Loaded.Select(m => Describe(m, state.Loaded.Count, llm, s)).ToList();
+        LoadedList.ItemsSource = state.Loaded.Select(m => Describe(m, state.Loaded.Count(o => o.Runtime == m.Runtime), s)).ToList();
         NothingLoaded.Visibility = state.Loaded.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         ProgramList.ItemsSource = monitor.GpuProcesses.Where(p => p.DedicatedGb >= 0.02).Take(MaxPrograms)
-            .Select(p => new ProgramRow(p.Name, Palette.Brush(p.IsLlm ? Palette.Session : Palette.Cyan),
+            .Select(p => new ProgramRow(p.Harness is { } app && !p.Name.StartsWith(app, StringComparison.OrdinalIgnoreCase) ? $"{p.Name} ({app})" : p.Name, Palette.Brush(p.IsLlm ? Palette.Session : Palette.Cyan),
                 p.LoadPct is >= 1 ? $"{p.LoadPct:0}% load" : "", p.DedicatedGb >= 1 ? $"{p.DedicatedGb:0.0} GB" : $"{p.DedicatedGb * 1024:0} MB"))
             .ToList();
 
@@ -97,12 +98,13 @@ public partial class ModelsPage : UserControl
             RefreshLibrary(available, capacity.Total, state);
     }
 
-    private static LoadedRow Describe(LoadedModel m, int loadedCount, double llmGb, Sample s)
+    private static LoadedRow Describe(LoadedModel m, int loadedInApp, Sample s)
     {
         var monitor = AppServices.Current.Monitor;
+        var appGb = monitor.GpuProcesses.Where(p => p.Harness == m.Runtime && p.DedicatedGb >= GpuProcessSource.EngineMinGb).Sum(p => p.DedicatedGb);
         var usage = new List<string>();
-        if (loadedCount == 1 && llmGb > 0)
-            usage.Add($"{llmGb:0.0} GB of VRAM");
+        if (loadedInApp == 1 && appGb > 0)
+            usage.Add($"{appGb:0.0} GB of VRAM" + (Harness.KeepsModelInRam(m.Runtime) ? ", the rest in RAM by design" : ""));
         if (m.FileGb is > 0)
             usage.Add($"{m.FileGb:0.0} GB of weights");
         if (m.GpuFraction is { } gpu)
@@ -113,8 +115,9 @@ public partial class ModelsPage : UserControl
         var setup = string.Join("  ·  ", new[] { m.Runtime, m.Quant, m.Context is > 0 ? $"{m.Context:N0} token context" : null }.Where(x => !string.IsNullOrEmpty(x)));
         var last = monitor.LastReply is { } r && r.ModelId == m.Id ? r : null;
         var speed = last != null
-            ? $"Last reply {last.TokensPerSecond:0.#} tok/s  ·  {last.OutputTokens:N0} tokens  ·  first token after {last.FirstTokenSeconds:0.00} s"
-            : m.Runtime == LlmModelProbe.LmStudio && AppServices.Current.Settings.ReadTokenSpeed ? "Speed appears after the next reply" : "";
+            ? $"Last reply {last.TokensPerSecond:0.#} tok/s  ·  {last.OutputTokens:N0} tokens"
+              + (last.FirstTokenSeconds is { } first ? $"  ·  first token after {first:0.00} s" : "")
+            : m.Runtime != Harness.Ollama && AppServices.Current.Settings.ReadTokenSpeed ? "Speed appears after the next reply" : "";
         return new LoadedRow(m.Name, setup, string.Join("  ·  ", usage), speed);
     }
 

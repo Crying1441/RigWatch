@@ -74,7 +74,9 @@ public sealed partial class DashboardViewModel : ObservableObject
         if (sample.Get(SensorKeys.GpuThrottlePower) is > 0) throttles.Add("power limit");
         if (sample.Get(SensorKeys.GpuThrottleHw) is > 0) throttles.Add("hardware slowdown");
         IsThrottling = throttles.Contains("thermal") || throttles.Contains("hardware slowdown");
-        ThrottleText = throttles.Count == 0 ? "GPU not throttling" : "GPU limited by " + string.Join(", ", throttles);
+        // AMD and Intel drivers don't say whether the GPU is throttling, and silence isn't a "no".
+        ThrottleText = sample.Get(SensorKeys.GpuThrottleThermal) == null ? ""
+            : throttles.Count == 0 ? "GPU not throttling" : "GPU limited by " + string.Join(", ", throttles);
 
         UpdateSession(AppServices.Current.Monitor.Sessions.Current);
     }
@@ -92,7 +94,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         }
         var elapsed = TimeSpan.FromMilliseconds(TimeUtil.NowMs() - s.StartMs);
         var model = s.Model != null ? $"  ·  {s.Model}" : "";
-        SessionTitle = $"LLM session  ·  {s.Process}{model}  ·  {(int)elapsed.TotalHours:0}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+        SessionTitle = $"LLM session  ·  {Core.Sessions.Harness.Display(s.Process)}{model}  ·  {(int)elapsed.TotalHours:0}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
         var parts = new List<string>();
         if (s.AvgTokensPerSecond is { } tps)
         {

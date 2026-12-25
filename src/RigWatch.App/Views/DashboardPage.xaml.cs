@@ -41,6 +41,7 @@ public partial class DashboardPage : UserControl
         if (!IsVisible)
             return;
         _vm.Update(sample);
+        ThrottlePill.Visibility = _vm.ThrottleText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ThrottleDot.Fill = _vm.IsThrottling ? Palette.Brush(Palette.Warn) : (Brush)FindResource("RwOkBrush");
     }
 

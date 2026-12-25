@@ -57,11 +57,13 @@ public partial class MainWindow : FluentWindow
 
     internal T CapturePage<T>() where T : UserControl => _pages.Values.OfType<T>().First();
 
-    internal void SaveSnapshot(string path)
+    internal void SaveSnapshot(string path) => SaveSnapshot(this, path);
+
+    internal static void SaveSnapshot(Window window, string path)
     {
-        if (Content is not FrameworkElement root)
+        if (window.Content is not FrameworkElement root)
             return;
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)(root.ActualWidth * dpi.DpiScaleX), (int)(root.ActualHeight * dpi.DpiScaleY),
             dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);

@@ -11,20 +11,20 @@ namespace RigWatch.App.Views;
 public sealed record SessionRow(LlmSessionRecord Record)
 {
     private LlmSessionSummary S => Record.Summary;
-    public string Started => TimeUtil.ToLocal(Record.StartMs).ToString("ddd MMM d, HH:mm");
+    public string Started => TimeUtil.ToLocal(Record.StartMs).ToString("MMM d, HH:mm");
     public string Duration => Format(TimeSpan.FromSeconds(S.DurationSeconds)) + (Record.EndMs == null ? " (live)" : "");
-    public string Label => S.Model ?? Record.Process;
-    public string Speed => S.AvgTokensPerSecond is { } v ? $"{v:0.#} tok/s" : "—";
+    public string App => Core.Sessions.Harness.Display(Record.Process);
+    public string Label => S.Model ?? "Unknown model";
+    public string Speed => S.AvgTokensPerSecond is { } v ? $"{v:0.#}" : "—";
     public string Tokens => S.OutputTokens > 0 ? $"{S.OutputTokens:N0}" : "—";
     public string PerToken => S.JoulesPerToken is { } v ? $"{v:0.0}" : "—";
-    public string Cost => AppServices.Current.Cost(S.EnergyWh) ?? "—";
-    public string PeakCore => S.PeakGpuCore is { } v ? $"{v:0} °C" : "n/a";
-    public string PeakMemory => S.PeakMemoryJunction is { } v ? $"{v:0} °C" : "n/a";
+    public string PeakTemperatures => S.PeakGpuCore is not { } core ? "n/a" : S.PeakMemoryJunction is { } memory ? $"{core:0} / {memory:0} °C" : $"{core:0} °C";
     public string PeakVram => S.PeakVramGb is { } v ? $"{v:0.0} GB" : "n/a";
     public string AvgPower => S.AvgPowerW is { } v ? $"{v:0} W" : "n/a";
     public string Throttled => S.ThermalThrottleSeconds > 0 ? $"{S.ThermalThrottleSeconds:0} s thermal"
-        : S.PowerThrottleSeconds > 0 ? $"{S.PowerThrottleSeconds:0} s power" : "none";
-    public string Energy => S.EnergyWh >= 100 ? $"{S.EnergyWh:0} Wh" : $"{S.EnergyWh:0.#} Wh";
+        : S.PowerThrottleSeconds > 0 ? $"{S.PowerThrottleSeconds:0} s power" : "—";
+    public string Energy => (S.EnergyWh >= 100 ? $"{S.EnergyWh:0} Wh" : $"{S.EnergyWh:0.#} Wh")
+                            + (AppServices.Current.Cost(S.EnergyWh) is { } cost ? $" · {cost}" : "");
 
     private static string Format(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m {t.Seconds:00}s";
 }
@@ -47,9 +47,14 @@ public partial class SessionsPage : UserControl
         SensorKeys.GpuTempCore, SensorKeys.GpuTempMemory, SensorKeys.GpuPower, SensorKeys.GpuVramPct, SensorKeys.GpuLoadCore,
     };
 
+    private const string AllApps = "All apps";
+    private bool _filling;
+
     public SessionsPage()
     {
         InitializeComponent();
+        AppFilter.Items.Add(AllApps);
+        AppFilter.SelectedIndex = 0;
         MetricCombo.ItemsSource = CompareMetrics.Select(m => new { m.Key, m.Name }).ToList();
         MetricCombo.SelectedIndex = 0;
         ChartStyle.Apply(ComparePlot.Plot);
@@ -76,6 +81,7 @@ public partial class SessionsPage : UserControl
 
     public void Select(long sessionId)
     {
+        AppFilter.SelectedIndex = 0;
         Refresh();
         var row = Grid.Items.OfType<SessionRow>().FirstOrDefault(r => r.Record.Id == sessionId);
         if (row != null)
@@ -88,6 +94,27 @@ public partial class SessionsPage : UserControl
 
     private void OnRefresh(object sender, RoutedEventArgs e) => Refresh();
 
+    private void OnFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_filling && IsVisible)
+            Refresh();
+    }
+
+    /// <summary>Offers the apps that have sessions, keeping the current choice.</summary>
+    private void FillFilter(IEnumerable<string> apps)
+    {
+        var items = apps.Distinct().Order().Prepend(AllApps).ToList();
+        if (items.SequenceEqual(AppFilter.Items.Cast<string>()))
+            return;
+        var chosen = AppFilter.SelectedItem as string;
+        _filling = true;
+        AppFilter.Items.Clear();
+        foreach (var item in items)
+            AppFilter.Items.Add(item);
+        AppFilter.SelectedItem = chosen != null && items.Contains(chosen) ? chosen : AllApps;
+        _filling = false;
+    }
+
     private void Refresh()
     {
         var selected = Grid.SelectedItems.OfType<SessionRow>().Select(r => r.Record.Id).ToHashSet();
@@ -95,6 +122,9 @@ public partial class SessionsPage : UserControl
         var live = AppServices.Current.Monitor.Sessions.Current;
         var rows = AppServices.Current.Monitor.Db.QuerySessions(0, long.MaxValue)
             .Select(r => new SessionRow(r.EndMs == null && live != null && live.StartMs == r.StartMs ? r with { Summary = live } : r)).ToList();
+        FillFilter(rows.Select(r => r.App));
+        if (AppFilter.SelectedItem is string app && app != AllApps)
+            rows = rows.Where(r => r.App == app).ToList();
         Grid.ItemsSource = rows;
         ShowTotals(rows.Where(r => r.Record.StartMs >= TimeUtil.NowMs() - 30L * 86_400_000).Select(r => r.Record.Summary).ToList());
         EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -130,7 +160,7 @@ public partial class SessionsPage : UserControl
             var r = rows[0].Record;
             var end = r.EndMs ?? TimeUtil.NowMs();
             var pad = Math.Max(60_000, (end - r.StartMs) / 20);
-            SingleTitle.Text = $"{rows[0].Label}  ·  {rows[0].Started}  ·  {rows[0].Duration}";
+            SingleTitle.Text = $"{rows[0].App}  ·  {rows[0].Label}  ·  {rows[0].Started}  ·  {rows[0].Duration}";
             SessionChart.SetSeries(SessionKeys);
             SessionChart.SetFixedRange(r.StartMs - pad, end + pad);
         }

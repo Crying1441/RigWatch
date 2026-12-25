@@ -178,17 +178,43 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Overlay -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel>
+                            <ui:ToggleSwitch x:Name="OverlayToggle" DockPanel.Dock="Right" />
+                            <TextBlock Text="Always-on-top overlay" Style="{StaticResource RwSectionTitle}" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,10"
+                                   Text="A small panel with live readings that stays above other windows. Drag it where you want it. It shows over borderless and windowed games, but Windows hides it behind games in exclusive full screen." />
+                        <WrapPanel x:Name="OverlayChoices" Margin="0,0,0,8" />
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <TextBlock x:Name="OverlayOpacityText" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <Slider x:Name="OverlayOpacity" Width="200" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        ValueChanged="OnOverlayOpacityChanged" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,24,8">
+                                <TextBlock Text="Size" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="OverlaySize" Width="140" />
+                            </StackPanel>
+                            <ui:Button Content="Reset position" Click="OnResetOverlay" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                        </WrapPanel>
+                        <CheckBox x:Name="OverlayClickCheck" Content="Let mouse clicks pass through the overlay" />
+                    </StackPanel>
+                </Border>
+
                 <!-- LLM runtimes -->
                 <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="LLM runtimes" Style="{StaticResource RwSectionTitle}" />
                         <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,10"
-                                   Text="Process names that count as a local LLM, one per line (without .exe). A session starts when one does work on the GPU and ends after 2 minutes idle." />
+                                   Text="Program names that count as a local LLM, one per line (without .exe). A name ending in * matches everything that starts with it. A session starts when one does work on the GPU and ends after 2 minutes idle." />
                         <TextBox x:Name="ProcessesBox" AcceptsReturn="True" MinHeight="120" TextWrapping="NoWrap"
                                  VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" />
-                        <CheckBox x:Name="SpeedCheck" Content="Read token speed from LM Studio" Margin="0,12,0,0" />
+                        <CheckBox x:Name="SpeedCheck" Content="Read token speed from LM Studio, Unsloth, Strata, Basalt and llama.cpp" Margin="0,12,0,0" />
                         <TextBlock Style="{StaticResource RwMuted}" Margin="28,0,0,12"
-                                   Text="Listens to LM Studio's own log for the speed of each reply. That log also contains the reply text, which RigWatch discards as it reads: it is never saved or sent anywhere." />
+                                   Text="Uses each app's own log or local status page. LM Studio's log also contains the reply text, which RigWatch discards as it reads: it is never saved or sent anywhere. A llama.cpp server you start yourself needs --metrics." />
                         <WrapPanel>
                             <StackPanel Margin="0,0,24,8">
                                 <TextBlock Text="Electricity price per kWh (0 hides cost)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />

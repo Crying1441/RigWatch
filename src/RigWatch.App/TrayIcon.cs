@@ -14,11 +14,13 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly Forms.ToolStripMenuItem _pauseItem;
+    private readonly Forms.ToolStripMenuItem _overlayItem;
+    private readonly Forms.ToolStripMenuItem _clickItem;
     private IntPtr _hIcon;
     private string? _lastKey;
     private long _lastToastMs;
 
-    public TrayIcon(Action open, Action<bool> setPaused, Action exit)
+    public TrayIcon(Action open, Action<bool> setPaused, Action<bool> setOverlay, Action<bool> setClickThrough, Action exit)
     {
         var menu = new Forms.ContextMenuStrip
         {
@@ -26,8 +28,16 @@ public sealed class TrayIcon : IDisposable
             ForeColor = Drawing.Color.FromArgb(230, 232, 238),
             BackColor = Drawing.Color.FromArgb(27, 31, 39),
             ShowImageMargin = false,
+            ShowCheckMargin = true,
         };
         menu.Items.Add("Open RigWatch", null, (_, _) => open());
+        // Click, not CheckedChanged: the check marks also follow changes made in Settings.
+        _overlayItem = new Forms.ToolStripMenuItem("Show overlay") { CheckOnClick = true };
+        _overlayItem.Click += (_, _) => setOverlay(_overlayItem.Checked);
+        menu.Items.Add(_overlayItem);
+        _clickItem = new Forms.ToolStripMenuItem("Clicks pass through overlay") { CheckOnClick = true };
+        _clickItem.Click += (_, _) => setClickThrough(_clickItem.Checked);
+        menu.Items.Add(_clickItem);
         _pauseItem = new Forms.ToolStripMenuItem("Pause sampling") { CheckOnClick = true };
         _pauseItem.CheckedChanged += (_, _) => setPaused(_pauseItem.Checked);
         menu.Items.Add(_pauseItem);
@@ -47,6 +57,13 @@ public sealed class TrayIcon : IDisposable
                 open();
         };
         Render(null, null, paused: false);
+    }
+
+    public void ShowOverlayState(bool shown, bool clickThrough)
+    {
+        _overlayItem.Checked = shown;
+        _clickItem.Checked = clickThrough;
+        _clickItem.Enabled = shown;
     }
 
     public void Update(Sample sample, Severity? level, bool paused)

@@ -924,7 +924,7 @@ public partial class TimeSeriesChart : UserControl
             anyRow = true;
             TipPanel.Children.Add(new TextBlock
             {
-                Text = $"LLM session: {session.Process} (click to open)",
+                Text = $"LLM session: {Core.Sessions.Harness.Display(session.Process)}{(session.Summary.Model is { } model ? $" · {model}" : "")} (click to open)",
                 Foreground = Palette.Brush(Palette.Session),
                 FontSize = 11,
                 Margin = new Thickness(0, 4, 0, 0),

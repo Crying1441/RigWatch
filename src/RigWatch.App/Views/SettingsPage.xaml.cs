@@ -14,7 +14,10 @@ public partial class SettingsPage : UserControl
     public static readonly Severity[] Severities = { Severity.Info, Severity.Warning, Severity.Critical };
     private const string CustomLabel = "Custom…";
 
+    private static readonly (string Name, int Percent)[] OverlaySizes = { ("Small", 85), ("Medium", 100), ("Large", 130), ("Extra large", 170) };
+
     private List<AlertRule> _rules = new();
+    private (double? Left, double? Top)? _overlayPosition;
 
     public SettingsPage()
     {
@@ -24,7 +27,17 @@ public partial class SettingsPage : UserControl
         foreach (var m in AppSettings.HistoryIntervalPresets)
             IntervalCombo.Items.Add(m == 1 ? "1 minute" : $"{m} minutes");
         IntervalCombo.Items.Add(CustomLabel);
+        foreach (var key in OverlaySettings.Choices)
+            OverlayChoices.Children.Add(new CheckBox { Content = OverlayWindow.Label(key), Tag = key, MinWidth = 130 });
+        foreach (var (name, _) in OverlaySizes)
+            OverlaySize.Items.Add(name);
         Load();
+        // The tray icon and the overlay's own menu change these too; saving this page must not undo that.
+        AppServices.Current.SettingsChanged += () =>
+        {
+            OverlayToggle.IsChecked = AppServices.Current.Settings.Overlay.Enabled;
+            OverlayClickCheck.IsChecked = AppServices.Current.Settings.Overlay.ClickThrough;
+        };
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible)
@@ -54,6 +67,7 @@ public partial class SettingsPage : UserControl
         RemoteResultText.Text = "";
         SessionSummaryCheck.IsChecked = s.RemoteAlerts.SessionSummaries;
         SpeedCheck.IsChecked = s.ReadTokenSpeed;
+        LoadOverlay(s.Overlay);
         CurrencyBox.Text = s.CurrencySymbol;
         PriceBox.Text = s.ElectricityPrice.ToString("0.####", CultureInfo.CurrentCulture);
         LmStudioUrlBox.Text = s.LmStudioUrl;
@@ -108,6 +122,44 @@ public partial class SettingsPage : UserControl
         HiddenRulesText.Text = hidden.Count == 0 ? ""
             : $"Hidden because this PC doesn't report the sensor: {string.Join(", ", hidden)}.";
         HiddenRulesText.Visibility = hidden.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void LoadOverlay(OverlaySettings o)
+    {
+        OverlayToggle.IsChecked = o.Enabled;
+        foreach (CheckBox box in OverlayChoices.Children)
+            box.IsChecked = o.Keys.Contains((string)box.Tag);
+        OverlayOpacity.Value = o.Opacity;
+        ShowOverlayOpacity();
+        // The closest size, in case the file was edited by hand.
+        OverlaySize.SelectedIndex = Array.IndexOf(OverlaySizes, OverlaySizes.MinBy(x => Math.Abs(x.Percent - o.Scale)));
+        OverlayClickCheck.IsChecked = o.ClickThrough;
+        _overlayPosition = null;
+    }
+
+    private void ReadOverlay(OverlaySettings o)
+    {
+        o.Enabled = OverlayToggle.IsChecked == true;
+        o.Keys = OverlayChoices.Children.Cast<CheckBox>().Where(b => b.IsChecked == true).Select(b => (string)b.Tag).ToList();
+        o.Opacity = (int)OverlayOpacity.Value;
+        o.Scale = OverlaySizes[Math.Max(0, OverlaySize.SelectedIndex)].Percent;
+        o.ClickThrough = OverlayClickCheck.IsChecked == true;
+        if (_overlayPosition is { } position)
+            (o.Left, o.Top) = position;
+    }
+
+    private void OnOverlayOpacityChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => ShowOverlayOpacity();
+
+    private void ShowOverlayOpacity()
+    {
+        if (OverlayOpacityText != null)
+            OverlayOpacityText.Text = $"Background: {OverlayOpacity.Value:0}% solid";
+    }
+
+    private void OnResetOverlay(object sender, RoutedEventArgs e)
+    {
+        _overlayPosition = (null, null);
+        SavedText.Text = "Press Save to move the overlay back to the top right corner.";
     }
 
     private RemoteAlertSettings ReadRemoteSettings() => new()
@@ -185,6 +237,7 @@ public partial class SettingsPage : UserControl
         s.ToastNotifications = ToastCheck.IsChecked == true;
         s.RemoteAlerts = ReadRemoteSettings();
         s.ReadTokenSpeed = SpeedCheck.IsChecked == true;
+        ReadOverlay(s.Overlay);
         s.CurrencySymbol = CurrencyBox.Text;
         if (double.TryParse(PriceBox.Text.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var price))
             s.ElectricityPrice = price;

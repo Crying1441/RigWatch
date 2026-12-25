@@ -13,7 +13,7 @@
 
         <DockPanel Grid.Row="0" Margin="0,0,0,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Style="{StaticResource RwStatusPill}" Margin="0,0,8,0">
+                <Border x:Name="ThrottlePill" Style="{StaticResource RwStatusPill}" Margin="0,0,8,0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse x:Name="ThrottleDot" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center"
                                  Fill="{StaticResource RwOkBrush}" />
