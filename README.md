@@ -29,6 +29,7 @@ A Windows hardware monitor for people who run LLMs on their own PC. It shows wha
 - a loaded model that nobody has used for an hour
 - your own thresholds on any sensor
 - an optional recap when a session ends
+- scheduled Discord updates at any interval from 10 seconds to 30 days, with the parts you choose: readings, peaks, sessions, energy and cost, alerts
 
 **History** for up to two years: 10-second detail for a week, then 5-minute and hourly rows that keep the minimum and maximum, so short spikes stay visible. Charts zoom, pan and export to PNG or CSV.
 
@@ -65,12 +66,16 @@ AMD and Intel support follows their drivers' documented sensors but has not been
 You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). From the project folder:
 
 ```powershell
-.\setup.ps1 -SkipPawnIO
+.\setup.ps1
 ```
 
 This builds one self-contained `RigWatch.exe` in `%LOCALAPPDATA%\Programs\RigWatch` and adds a Start menu shortcut. Add `-StartWithWindows` to start it in the tray when you sign in, or run `.\setup.ps1 -Uninstall` to remove it.
 
-Leave out `-SkipPawnIO` to also install the PawnIO driver, which CPU, motherboard and drive temperatures need. Those sensors are off until you turn them on in Settings, and they require running as administrator.
+### CPU, motherboard and drive temperatures
+
+These are optional and off by default, because Windows only allows them through a kernel driver. RigWatch doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run RigWatch as administrator.
+
+Some games' anti-cheat checks which drivers are installed, even while RigWatch is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
 
 ## Where the numbers come from
 
@@ -84,6 +89,8 @@ Leave out `-SkipPawnIO` to also install the PawnIO driver, which CPU, motherboar
 | Replies from Unsloth | The log of the llama-server it starts |
 | GPU memory junction and hotspot temperature | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) |
 | RAM and CPU load | Windows |
+| Electricity price by state | [U.S. Energy Information Administration](https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_b), home prices for January to October 2026, built in |
+| Downloaded models and where they are | LM Studio's and Ollama's own lists, whichever drive the models are on |
 
 Worth knowing:
 
@@ -94,7 +101,7 @@ Worth knowing:
 
 ## Privacy
 
-Everything stays on your PC, in `%LOCALAPPDATA%\RigWatch`. RigWatch only goes online to send the ntfy or Discord messages you set up. It asks LLM apps for their status over this PC's own loopback address.
+Everything stays on your PC, in `%LOCALAPPDATA%\RigWatch`, including your Discord webhook and ntfy topic. Treat that folder's `settings.json` like a password file and don't share it. Messages leave out your PC's name unless you turn that on. The state you pick for electricity prices is only looked up in a list inside the app. RigWatch only goes online to send the ntfy or Discord messages you set up. It asks LLM apps for their status over this PC's own loopback address.
 
 LM Studio's log stream contains reply text next to the speed figures. RigWatch keeps the figures and discards the text as it reads. You can turn this off in Settings, LLM runtimes.
 
@@ -103,7 +110,10 @@ LM Studio's log stream contains reply text next to the speed figures. RigWatch k
 ```powershell
 dotnet build
 dotnet test
+.\tools\build-release.ps1 -OutDir dist\release   # one RigWatch.exe to give to other people
 ```
+
+`build-release.ps1` stops if the finished app or the repository contains a Discord webhook, your ntfy topic, user folder, PC name or git email, or a driver.
 
 - `src/RigWatch.Core`: sensors, sampling, storage, alerts and LLM tracking, with no UI
 - `src/RigWatch.App`: the WPF app
