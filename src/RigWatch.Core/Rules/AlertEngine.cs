@@ -87,7 +87,14 @@ public sealed class AlertEngine
         _ => EventKinds.Threshold,
     };
 
-    private static string Describe(AlertRule rule, double? value) => rule.Kind switch
+    private static string Describe(AlertRule rule, double? value) => rule.Id switch
+    {
+        "vram-spill" => $"{rule.Name}: VRAM is full and {value:0.0} GB of the model is running from system RAM, so replies will be slow. Try a shorter context or a smaller quant.",
+        "model-idle" => $"A model has been loaded but unused for {value:0} min. Unload it to free its VRAM.",
+        _ => DescribeByKind(rule, value),
+    };
+
+    private static string DescribeByKind(AlertRule rule, double? value) => rule.Kind switch
     {
         AlertKind.Flag => $"{rule.Name}: the GPU reported a slowdown flag",
         AlertKind.FanLosingGround => $"{rule.Name}: fans at {rule.Threshold:0}%+ and temperature still rising ({value:0.#})",

@@ -27,9 +27,11 @@ public sealed class MonitorService : IDisposable
     private AppSettings _settings;
     private long? _sessionId;
     private long _sessionPersistedMs;
-    private long _modelProbedMs;
-    private int _modelProbeRunning;
-    private volatile IReadOnlyList<string>? _probedModels;
+    private readonly LlmIdleClock _idleClock = new();
+    private readonly GpuProcessSource _gpuProcesses;
+    private long _footprintSavedMs;
+    private long _lastReplyMs;
+    private volatile GenerationStat? _lastReply;
     private bool _disposed;
 
     public MonitorService(AppSettings settings, RigWatchDb db, bool cpuSensorsActive)
@@ -41,14 +43,16 @@ public sealed class MonitorService : IDisposable
         var topology = CpuTopology.Detect();
         Nvml = new NvmlSource();
         Lhm = new LhmSource(cpuSensorsActive, topology.PerformanceCoreCount);
-        var sources = new List<ISensorSource> { Nvml, Lhm, new WindowsCounterSource(topology) };
-
         _processWatcher = new LlmProcessWatcher(_settings.LlmProcesses);
+        _gpuProcesses = new GpuProcessSource(Nvml, _processWatcher.IsLlm);
+        var sources = new List<ISensorSource> { Nvml, Lhm, _gpuProcesses, new WindowsCounterSource(topology) };
+
         Ring = new RingBuffer(RingCapacity);
         _aggregator = new BucketAggregator(_settings.HistoryIntervalMinutes * 60);
         Alerts = new AlertEngine(_settings.AlertRules);
         Sessions = new LlmSessionTracker();
-        Sampler = new Sampler(sources, _processWatcher.Current) { PollInterval = TimeSpan.FromSeconds(_settings.PollSeconds) };
+        Sampler = new Sampler(sources, _processWatcher.Current) { PollInterval = TimeSpan.FromSeconds(_settings.PollSeconds), Enrich = Enrich };
+        Runtimes.ReplyFinished += OnReplyFinished;
 
         GpuName = Nvml.DeviceNames.FirstOrDefault() ?? "GPU";
         RegisterSensors(sources.SelectMany(s => s.Sensors));
@@ -77,6 +81,19 @@ public sealed class MonitorService : IDisposable
     public string GpuName { get; }
     public bool CpuSensorsActive { get; }
     public Sample? Latest { get; private set; }
+
+    /// <summary>Loaded models, downloaded models and reply speeds.</summary>
+    public LlmRuntimeMonitor Runtimes { get; } = new();
+
+    /// <summary>The most recent reply whose speed was reported since RigWatch started.</summary>
+    public GenerationStat? LastReply => _lastReply;
+
+    /// <summary>Programs using the GPU, largest VRAM first.</summary>
+    public IReadOnlyList<GpuProcess> GpuProcesses => _gpuProcesses.Processes;
+
+    /// <summary>The hardware maximum for a sensor, e.g. total VRAM for VRAM used.</summary>
+    public SensorCapacity? Capacity(string key) => Latest is { } s ? SensorCapacity.For(key, s.Values) : null;
+
     public Notifications.RemoteNotifier Notifier { get; } = new();
 
     /// <summary>Raised on the sampler thread after each sample is processed.</summary>
@@ -141,6 +158,39 @@ public sealed class MonitorService : IDisposable
             SafeWrite(_aggregator.SetHistoryInterval(_settings.HistoryIntervalMinutes * 60));
     }
 
+    /// <summary>Runs before a sample is finished, on the sampler thread.</summary>
+    private void Enrich(long nowMs, IDictionary<string, double> values)
+    {
+        var llmVram = values.TryGetValue(SensorKeys.GpuVramLlm, out var v) ? v : (double?)null;
+        var s = _settings;
+        Runtimes.Update(nowMs, _processWatcher.Running(), llmVram, s.LmStudioUrl, s.OllamaUrl, s.ReadTokenSpeed);
+
+        var working = Sessions.IsWorking(new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(values))
+                      || nowMs - Interlocked.Read(ref _lastReplyMs) < 5_000;
+        if (_idleClock.Update(nowMs, llmVram >= GpuProcessSource.EngineMinGb, working) is { } idle)
+            values[SensorKeys.LlmIdleMinutes] = idle;
+    }
+
+    private void OnReplyFinished(GenerationStat reply)
+    {
+        _lastReply = reply;
+        Interlocked.Exchange(ref _lastReplyMs, TimeUtil.NowMs());
+        Sessions.NoteReply(reply);
+        Try(() => Db.AddReply(reply));
+    }
+
+    /// <summary>Remembers what a model really takes, so the Models page can judge fit from fact instead of a formula.</summary>
+    private void MaybeSaveFootprint(Sample sample)
+    {
+        var loaded = Runtimes.State.Loaded;
+        if (loaded.Count != 1 || sample.TimestampMs - _footprintSavedMs < 60_000 || !Runtimes.IsSettled(sample.TimestampMs)
+            || sample.Get(SensorKeys.GpuVramLlm) is not { } vram || vram < GpuProcessSource.EngineMinGb)
+            return;
+        _footprintSavedMs = sample.TimestampMs;
+        var total = vram + (sample.Get(SensorKeys.GpuVramSpill) ?? 0);
+        Try(() => Db.SaveFootprint(new ModelFootprint(loaded[0].Id, loaded[0].Context ?? 0, total, sample.TimestampMs)));
+    }
+
     private void OnSample(Sample sample)
     {
         Latest = sample;
@@ -154,13 +204,9 @@ public sealed class MonitorService : IDisposable
             Raise(e);
 
         Sessions.Update(sample);
-        if (_probedModels is { } models)
-        {
-            _probedModels = null;
-            Sessions.NoteModels(models);
-        }
         if (_sessionId != null)
-            MaybeProbeModels(sample);
+            Sessions.NoteModels(Runtimes.State.Loaded.Select(m => m.Description));
+        MaybeSaveFootprint(sample);
         if (_sessionId is { } id && Sessions.Current is { } current && sample.TimestampMs - _sessionPersistedMs >= SessionPersistEvery.TotalMilliseconds)
         {
             _sessionPersistedMs = sample.TimestampMs;
@@ -170,29 +216,6 @@ public sealed class MonitorService : IDisposable
             SessionChanged?.Invoke(Sessions.Current);
 
         SampleProcessed?.Invoke(sample);
-    }
-
-    /// <summary>Asks the runtimes which model is loaded at session start and then once a minute, off the sampler thread.</summary>
-    private void MaybeProbeModels(Sample sample)
-    {
-        if (sample.TimestampMs - _modelProbedMs < 60_000 || Interlocked.Exchange(ref _modelProbeRunning, 1) == 1)
-            return;
-        _modelProbedMs = sample.TimestampMs;
-        var process = sample.LlmProcess;
-        var (ollama, lmStudio) = (_settings.OllamaUrl, _settings.LmStudioUrl);
-        Task.Run(() =>
-        {
-            try
-            {
-                var models = LlmModelProbe.LoadedModels(process, ollama, lmStudio);
-                if (models.Count > 0)
-                    _probedModels = models;
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _modelProbeRunning, 0);
-            }
-        });
     }
 
     private void RegisterNewKeys(Sample sample)
@@ -226,7 +249,6 @@ public sealed class MonitorService : IDisposable
     private void OnSessionStarted(LlmSessionSummary s)
     {
         _sessionPersistedMs = s.StartMs;
-        _modelProbedMs = 0;
         Try(() => _sessionId = Db.InsertSession(s.Process, s.StartMs, s));
         Raise(new EventRecord(0, s.StartMs, EventKinds.Session, Severity.Info, null, null, $"LLM session started ({s.Process})"));
         SessionChanged?.Invoke(s);
@@ -240,6 +262,7 @@ public sealed class MonitorService : IDisposable
         var minutes = s.DurationSeconds / 60.0;
         Raise(new EventRecord(0, s.EndMs, EventKinds.Session, Severity.Info, null, null,
             $"LLM session ended ({s.Process}{(s.Model != null ? $" · {s.Model}" : "")}, {minutes:0.#} min, peak GPU {s.PeakGpuCore:0} °C, {s.EnergyWh:0.#} Wh)"));
+        Try(() => Notifier.OnSessionEnded(_settings.RemoteAlerts, s, _settings.ElectricityPrice, _settings.CurrencySymbol));
         SessionChanged?.Invoke(null);
     }
 
@@ -281,6 +304,7 @@ public sealed class MonitorService : IDisposable
         _disposed = true;
         _retentionTimer.Dispose();
         Sampler.Stop();
+        Runtimes.Dispose();
         Sessions.End();
         lock (_aggregator)
             SafeWrite(_aggregator.FlushAll());

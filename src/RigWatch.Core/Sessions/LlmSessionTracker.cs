@@ -3,11 +3,17 @@ using RigWatch.Core.Model;
 namespace RigWatch.Core.Sessions;
 
 /// <summary>
-/// Turns samples into LLM sessions. A session starts when a known runtime is running and the GPU is busy,
-/// and ends once it has been idle (or gone) for <see cref="IdleEndSeconds"/>.
+/// Turns samples into LLM sessions. A session starts when a known runtime is running and doing GPU work, and ends
+/// once it has been idle (or gone) for <see cref="IdleEndSeconds"/>. Work is judged by the runtime's own GPU load
+/// where the driver reports it, so a game running next to an idle LM Studio doesn't count.
 /// </summary>
 public sealed class LlmSessionTracker
 {
+    /// <summary>Attributed load is already specific to the runtime, so much less of it is proof of work.</summary>
+    public const double AttributedLoadThreshold = 5;
+
+    private readonly object _lock = new();
+    private readonly List<GenerationStat> _replies = new();
     private Stats? _stats;
 
     public LlmSessionTracker(double gpuLoadThreshold = 20, int idleEndSeconds = 120)
@@ -16,6 +22,7 @@ public sealed class LlmSessionTracker
         IdleEndSeconds = idleEndSeconds;
     }
 
+    /// <summary>Whole-GPU load that counts as work when the driver can't say which program caused it.</summary>
     public double GpuLoadThreshold { get; }
     public int IdleEndSeconds { get; }
 
@@ -25,28 +32,48 @@ public sealed class LlmSessionTracker
     /// <summary>Snapshot of the active session, or null when idle.</summary>
     public LlmSessionSummary? Current => _stats?.ToSummary();
 
+    public bool IsWorking(IReadOnlyDictionary<string, double> values) =>
+        values.TryGetValue(SensorKeys.GpuLoadLlm, out var own) ? own >= AttributedLoadThreshold
+            : values.TryGetValue(SensorKeys.GpuLoadCore, out var load) && load > GpuLoadThreshold;
+
     public void Update(Sample sample)
     {
-        var busy = sample.LlmProcess != null && sample.Get(SensorKeys.GpuLoadCore) is { } load && load > GpuLoadThreshold;
+        List<GenerationStat> replies;
+        lock (_lock)
+        {
+            replies = _replies.ToList();
+            _replies.Clear();
+        }
+
+        // A reply can finish between two polls, so a report of one is proof of work too.
+        var busy = replies.Count > 0 || (sample.LlmProcess != null && IsWorking(sample.Values));
 
         if (_stats == null)
         {
             if (!busy)
                 return;
-            _stats = new Stats(sample.LlmProcess!, sample.TimestampMs);
-            _stats.Add(sample);
+            _stats = new Stats(sample.LlmProcess ?? replies[0].Runtime, sample.TimestampMs);
+            _stats.Add(sample, replies);
             Started?.Invoke(_stats.ToSummary());
             return;
         }
 
         if (busy)
         {
-            _stats.Add(sample);
+            _stats.Add(sample, replies);
             return;
         }
 
+        _stats.AddIdle(sample);
         if (sample.TimestampMs - _stats.LastBusyMs >= IdleEndSeconds * 1000L)
             End();
+    }
+
+    /// <summary>Records a finished reply. It is counted with the next sample. Safe to call from any thread.</summary>
+    public void NoteReply(GenerationStat reply)
+    {
+        lock (_lock)
+            _replies.Add(reply);
     }
 
     /// <summary>Records models reported by the runtime for the active session (call on the sampler thread).</summary>
@@ -71,11 +98,13 @@ public sealed class LlmSessionTracker
 
     private sealed class Stats
     {
-        private const double MaxGapSeconds = 5;
+        // Longer gaps mean sampling was paused or the PC slept; that time isn't counted as load.
+        private const double MaxGapSeconds = 15;
         private readonly Agg _core = new(), _hot = new(), _mem = new(), _power = new(), _load = new();
-        private double? _peakVramGb, _peakVramPct, _peakCpu;
-        private double _thermalSeconds, _powerSeconds, _energyWh;
-        private long _prevMs;
+        private double? _peakVramGb, _peakVramPct, _peakCpu, _prevMeterWh;
+        private double _thermalSeconds, _powerSeconds, _energyWh, _idleWh, _outputSeconds, _firstTokenSum;
+        private long _prevMs, _promptTokens, _outputTokens;
+        private int _replies, _firstTokenCount;
 
         public Stats(string process, long startMs)
         {
@@ -90,20 +119,19 @@ public sealed class LlmSessionTracker
         public long StartMs { get; }
         public long LastBusyMs { get; private set; }
 
-        public void Add(Sample s)
+        public void Add(Sample s, IReadOnlyList<GenerationStat> replies)
         {
-            var dt = Math.Clamp((s.TimestampMs - _prevMs) / 1000.0, 0, MaxGapSeconds);
-            _prevMs = s.TimestampMs;
+            var dt = Step(s, out var wh);
+            // Pauses inside a session belong to it; the idle tail after the last activity doesn't.
+            _energyWh += _idleWh + wh;
+            _idleWh = 0;
             LastBusyMs = s.TimestampMs;
 
             _core.Add(s.Get(SensorKeys.GpuTempCore));
             _hot.Add(s.Get(SensorKeys.GpuTempHotspot));
             _mem.Add(s.Get(SensorKeys.GpuTempMemory));
             _load.Add(s.Get(SensorKeys.GpuLoadCore));
-            var power = s.Get(SensorKeys.GpuPower);
-            _power.Add(power);
-            if (power is { } w)
-                _energyWh += w * dt / 3600.0;
+            _power.Add(s.Get(SensorKeys.GpuPower));
 
             _peakVramGb = Max(_peakVramGb, s.Get(SensorKeys.GpuVramUsed));
             _peakVramPct = Max(_peakVramPct, s.Get(SensorKeys.GpuVramPct));
@@ -113,6 +141,39 @@ public sealed class LlmSessionTracker
                 _thermalSeconds += dt;
             if (s.Get(SensorKeys.GpuThrottlePower) is > 0)
                 _powerSeconds += dt;
+
+            foreach (var r in replies)
+            {
+                _replies++;
+                _promptTokens += r.PromptTokens;
+                _outputTokens += r.OutputTokens;
+                _outputSeconds += r.OutputTokens / r.TokensPerSecond;
+                if (r.FirstTokenSeconds is { } first)
+                {
+                    _firstTokenSum += first;
+                    _firstTokenCount++;
+                }
+            }
+        }
+
+        public void AddIdle(Sample s)
+        {
+            Step(s, out var wh);
+            _idleWh += wh;
+        }
+
+        private double Step(Sample s, out double wh)
+        {
+            var dt = Math.Clamp((s.TimestampMs - _prevMs) / 1000.0, 0, MaxGapSeconds);
+            _prevMs = s.TimestampMs;
+
+            var meter = s.Get(SensorKeys.GpuEnergyTotal);
+            // The meter restarts from zero with the driver, so only a forward step is usable.
+            wh = meter is { } now && _prevMeterWh is { } before && now >= before
+                ? now - before
+                : (s.Get(SensorKeys.GpuPower) ?? 0) * dt / 3600.0;
+            _prevMeterWh = meter;
+            return dt;
         }
 
         private static double? Max(double? a, double? b) => a is null ? b : b is null ? a : Math.Max(a.Value, b.Value);
@@ -139,6 +200,11 @@ public sealed class LlmSessionTracker
             ThermalThrottleSeconds = _thermalSeconds,
             PowerThrottleSeconds = _powerSeconds,
             EnergyWh = _energyWh,
+            Replies = _replies,
+            PromptTokens = _promptTokens,
+            OutputTokens = _outputTokens,
+            AvgTokensPerSecond = _outputSeconds > 0 ? _outputTokens / _outputSeconds : null,
+            AvgFirstTokenSeconds = _firstTokenCount > 0 ? _firstTokenSum / _firstTokenCount : null,
         };
     }
 
@@ -157,5 +223,27 @@ public sealed class LlmSessionTracker
             _count++;
             Max = Max is { } m ? Math.Max(m, x) : x;
         }
+    }
+}
+
+/// <summary>Measures how long a loaded model has gone unused.</summary>
+public sealed class LlmIdleClock
+{
+    private long? _lastWorkMs;
+
+    /// <summary>Returns idle minutes, or null when no model is loaded.</summary>
+    public double? Update(long nowMs, bool modelLoaded, bool working)
+    {
+        if (!modelLoaded)
+        {
+            _lastWorkMs = null;
+            return null;
+        }
+        if (working || _lastWorkMs is not { } last)
+        {
+            _lastWorkMs = nowMs;
+            return 0;
+        }
+        return Math.Max(0, (nowMs - last) / 60_000.0);
     }
 }

@@ -39,7 +39,8 @@ public sealed class RemoteNotifier
             if (latest.Get(SensorKeys.GpuTempCore) is { } core) parts.Add($"GPU {core:0} °C");
             if (latest.Get(SensorKeys.GpuTempMemory) is { } mem) parts.Add($"memory {mem:0} °C");
             if (latest.Get(SensorKeys.GpuPower) is { } w) parts.Add($"{w:0} W");
-            if (latest.Get(SensorKeys.GpuVramUsed) is { } vram) parts.Add($"VRAM {vram:0.0} GB");
+            if (latest.Get(SensorKeys.GpuVramUsed) is { } vram)
+                parts.Add(SensorCapacity.For(SensorKeys.GpuVramUsed, latest.Values) is { } cap ? $"VRAM {vram:0.0} of {cap.Nominal:0.#} GB" : $"VRAM {vram:0.0} GB");
             if (parts.Count > 0)
                 body.Append('\n').Append("Now: ").Append(string.Join(" · ", parts));
         }
@@ -47,6 +48,28 @@ public sealed class RemoteNotifier
             body.Append('\n').Append($"LLM session: {session.Process}{(session.Model != null ? $" ({session.Model})" : "")}, {session.DurationSeconds / 60:0} min");
 
         _ = Task.Run(() => SendAsync(settings, title, body.ToString(), e.Severity, DateTimeOffset.FromUnixTimeMilliseconds(e.TimestampMs)));
+    }
+
+    /// <summary>Sends a recap of a finished LLM session, if the user asked for them.</summary>
+    public void OnSessionEnded(RemoteAlertSettings settings, LlmSessionSummary s, double pricePerKwh, string currency)
+    {
+        if (!settings.Enabled || !settings.SessionSummaries || !HasTarget(settings))
+            return;
+        var body = DescribeSession(s, pricePerKwh, currency);
+        _ = Task.Run(() => SendAsync(settings, $"LLM session finished on {Environment.MachineName}", body, Severity.Info,
+            DateTimeOffset.FromUnixTimeMilliseconds(s.EndMs)));
+    }
+
+    internal static string DescribeSession(LlmSessionSummary s, double pricePerKwh, string currency)
+    {
+        var lines = new List<string> { $"{s.Model ?? s.Process} · {s.DurationSeconds / 60:0.#} min" };
+        if (s.OutputTokens > 0)
+            lines.Add($"{s.OutputTokens:N0} tokens in {s.Replies} {(s.Replies == 1 ? "reply" : "replies")} · {s.AvgTokensPerSecond:0.#} tok/s · {s.JoulesPerToken:0.0} J per token");
+        var cost = pricePerKwh > 0 ? $" ({currency}{s.EnergyWh / 1000 * pricePerKwh:0.000})" : "";
+        lines.Add($"{s.EnergyWh:0.#} Wh{cost} · avg {s.AvgPowerW:0} W · peak GPU {s.PeakGpuCore:0} °C · peak VRAM {s.PeakVramGb:0.0} GB");
+        if (s.ThermalThrottleSeconds > 0)
+            lines.Add($"Thermal throttled for {s.ThermalThrottleSeconds:0} s");
+        return string.Join('\n', lines);
     }
 
     /// <summary>Sends a test message to every configured target and reports what happened.</summary>
@@ -100,6 +123,8 @@ public sealed class RemoteNotifier
         var payload = new
         {
             username = "RigWatch",
+            // Model names come from files on disk; never let one ping a channel.
+            allowed_mentions = new { parse = Array.Empty<string>() },
             embeds = new[]
             {
                 new

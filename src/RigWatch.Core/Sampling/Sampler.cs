@@ -23,6 +23,9 @@ public sealed class Sampler : IDisposable
         _llmProcess = llmProcess;
     }
 
+    /// <summary>Adds readings that depend on state outside the sources, e.g. how long a model has been idle.</summary>
+    public Action<long, IDictionary<string, double>>? Enrich { get; set; }
+
     public event Action<Sample>? SampleTaken;
     public event Action<ISensorSource, Exception>? SourceFailed;
     public event Action<ISensorSource>? SourceRecovered;
@@ -51,7 +54,17 @@ public sealed class Sampler : IDisposable
         {
             var started = Environment.TickCount64;
             if (!IsPaused)
-                Tick(TimeUtil.NowMs());
+            {
+                try
+                {
+                    Tick(TimeUtil.NowMs());
+                }
+                catch (Exception ex)
+                {
+                    // One bad sample must not end monitoring (an unhandled exception here would close the app).
+                    System.Diagnostics.Debug.WriteLine($"RigWatch sample failed: {ex}");
+                }
+            }
             var elapsed = Environment.TickCount64 - started;
             var wait = (int)Math.Max(50, PollInterval.TotalMilliseconds - elapsed);
             _wake.WaitOne(wait);
@@ -78,6 +91,7 @@ public sealed class Sampler : IDisposable
         }
 
         AddDerived(values);
+        Enrich?.Invoke(timestampMs, values);
 
         string? llm = null;
         try { llm = _llmProcess(); } catch { /* process enumeration can race with exits */ }
@@ -96,6 +110,7 @@ public sealed class Sampler : IDisposable
     public static IReadOnlyList<SensorInfo> DerivedSensors(string gpuName) => new[]
     {
         new SensorInfo(SensorKeys.GpuTempDelta, "GPU hotspot minus core", "°C", gpuName, SensorCategory.Temperature),
+        new SensorInfo(SensorKeys.LlmIdleMinutes, "Loaded model idle", "min", "LLM", SensorCategory.Info),
     };
 
     public void Stop()

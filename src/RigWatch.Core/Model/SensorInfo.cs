@@ -37,6 +37,17 @@ public static class SensorKeys
     public const string GpuVramUsed = "gpu0.vram.used";
     public const string GpuVramTotal = "gpu0.vram.total";
     public const string GpuVramPct = "gpu0.vram.pct";
+    public const string GpuVramFree = "gpu0.vram.free";
+    public const string GpuVramLlm = "gpu0.vram.llm";
+    public const string GpuVramShared = "gpu0.vram.shared";
+    public const string GpuVramSpill = "gpu0.vram.spill";
+    public const string GpuLoadLlm = "gpu0.load.llm";
+
+    /// <summary>Watt-hours since the driver loaded, from the GPU's own energy meter. Only differences are meaningful.</summary>
+    public const string GpuEnergyTotal = "gpu0.energy.total";
+
+    /// <summary>Minutes since a model that is still loaded last did any work.</summary>
+    public const string LlmIdleMinutes = "llm.idle.minutes";
     public const string GpuThrottleMask = "gpu0.throttle.mask";
     public const string GpuThrottleThermal = "gpu0.throttle.thermal";
     public const string GpuThrottlePower = "gpu0.throttle.power";
@@ -56,6 +67,12 @@ public static class SensorKeys
 
     public const string RamUsed = "ram.used";
     public const string RamPct = "ram.pct";
+    public const string RamTotal = "ram.total";
+    public const string RamInstalled = "ram.installed";
     public const string RamCommit = "ram.commit";
     public const string RamCommitPct = "ram.commit.pct";
+    public const string RamCommitLimit = "ram.commit.limit";
+
+    /// <summary>Bookkeeping sensors that are stored but never offered in card and chart pickers.</summary>
+    public static bool IsInternal(string key) => key is GpuThrottleMask or GpuEnergyTotal;
 }

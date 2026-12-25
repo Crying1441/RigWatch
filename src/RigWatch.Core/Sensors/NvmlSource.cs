@@ -59,6 +59,15 @@ public sealed class NvmlSource : ISensorSource
     public List<string> DeviceNames { get; } = new();
     public IReadOnlyList<SensorInfo> Sensors => _sensors;
 
+    /// <summary>
+    /// GPU load per process id on the first GPU at the last read. Null when the driver can't attribute load, which
+    /// is different from an empty result (nothing is using the GPU).
+    /// </summary>
+    public IReadOnlyDictionary<int, double>? ProcessLoad { get; private set; }
+
+    private ulong _processLoadSince;
+    private bool _processLoadUnsupported;
+
     private void AddSensors(string p, string hw)
     {
         _sensors.AddRange(new[]
@@ -73,7 +82,9 @@ public sealed class NvmlSource : ISensorSource
             new SensorInfo($"{p}.power.limit", "GPU power limit", "W", hw, SensorCategory.Power),
             new SensorInfo($"{p}.power.pct", "GPU power of limit", "%", hw, SensorCategory.Power),
             new SensorInfo($"{p}.vram.used", "VRAM used", "GB", hw, SensorCategory.Memory),
-            new SensorInfo($"{p}.vram.total", "VRAM total", "GB", hw, SensorCategory.Memory),
+            new SensorInfo($"{p}.vram.free", "VRAM free", "GB", hw, SensorCategory.Memory),
+            new SensorInfo($"{p}.vram.total", "VRAM total", "GB", hw, SensorCategory.Info),
+            new SensorInfo($"{p}.energy.total", "GPU energy meter", "Wh", hw, SensorCategory.Info),
             new SensorInfo($"{p}.vram.pct", "VRAM used", "%", hw, SensorCategory.Memory),
             new SensorInfo($"{p}.throttle.mask", "Clock event reasons", "bits", hw, SensorCategory.Flag),
             new SensorInfo($"{p}.throttle.thermal", "Thermal throttle", "flag", hw, SensorCategory.Flag),
@@ -118,10 +129,14 @@ public sealed class NvmlSource : ISensorSource
             if (power is { } pw && limit is > 0)
                 values.Put($"{p}.power.pct", pw / limit.Value * 100.0);
 
-            if (TryGetMemory(h, out var total, out var used))
+            if (TryGetEnergyWh(h) is { } energy)
+                values.Put($"{p}.energy.total", energy);
+
+            if (TryGetMemory(h, out var total, out var used, out var free))
             {
                 const double gb = 1024.0 * 1024 * 1024;
                 values.Put($"{p}.vram.used", used / gb);
+                values.Put($"{p}.vram.free", free / gb);
                 values.Put($"{p}.vram.total", total / gb);
                 values.Put($"{p}.vram.pct", (double)used / total * 100.0);
             }
@@ -140,6 +155,69 @@ public sealed class NvmlSource : ISensorSource
                 values.Put($"{p}.pcie.gen", gen);
             if (Native.nvmlDeviceGetCurrPcieLinkWidth(h, out var width) == 0)
                 values.Put($"{p}.pcie.width", width);
+        }
+        ProcessLoad = ReadProcessLoad(_devices[0].Handle);
+    }
+
+    private bool _energyUnsupported;
+
+    /// <summary>The GPU's own energy meter (Volta and newer), which misses nothing between polls.</summary>
+    private double? TryGetEnergyWh(IntPtr h)
+    {
+        if (_energyUnsupported)
+            return null;
+        try
+        {
+            if (Native.nvmlDeviceGetTotalEnergyConsumption(h, out var millijoules) == 0)
+                return millijoules / 3_600_000.0;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _energyUnsupported = true;
+        }
+        return null;
+    }
+
+    private IReadOnlyDictionary<int, double>? ReadProcessLoad(IntPtr h)
+    {
+        const int success = 0, notFound = 6, insufficientSize = 7;
+        if (_processLoadUnsupported)
+            return null;
+        try
+        {
+            uint count = 0;
+            var rc = Native.nvmlDeviceGetProcessUtilization(h, null, ref count, _processLoadSince);
+            if (rc == notFound || (rc == success && count == 0))
+                return new Dictionary<int, double>();
+            if (rc is not (success or insufficientSize))
+            {
+                _processLoadUnsupported = true;
+                return null;
+            }
+
+            var samples = new NvmlProcessUtilization[count + 8];
+            count = (uint)samples.Length;
+            rc = Native.nvmlDeviceGetProcessUtilization(h, samples, ref count, _processLoadSince);
+            if (rc != success)
+                return new Dictionary<int, double>();
+
+            var totals = new Dictionary<int, (double Sum, int Count)>();
+            foreach (var s in samples.AsSpan(0, (int)Math.Min(count, (uint)samples.Length)))
+            {
+                // Idle entries come back as filler with a stale time stamp or an out-of-range load.
+                if (s.Pid == 0 || s.TimeStamp <= _processLoadSince && _processLoadSince != 0 || s.SmUtil > 100)
+                    continue;
+                var t = totals.GetValueOrDefault((int)s.Pid);
+                totals[(int)s.Pid] = (t.Sum + s.SmUtil, t.Count + 1);
+            }
+            foreach (var s in samples.AsSpan(0, (int)Math.Min(count, (uint)samples.Length)))
+                _processLoadSince = Math.Max(_processLoadSince, s.TimeStamp);
+            return totals.ToDictionary(t => t.Key, t => t.Value.Sum / t.Value.Count);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            _processLoadUnsupported = true;
+            return null;
         }
     }
 
@@ -199,7 +277,7 @@ public sealed class NvmlSource : ISensorSource
     /// Prefers the v2 API, whose "used" excludes driver-reserved memory (matching nvidia-smi and Task Manager);
     /// v1 counts the reservation (~0.3 GB) as used.
     /// </summary>
-    private bool TryGetMemory(IntPtr h, out ulong total, out ulong used)
+    private bool TryGetMemory(IntPtr h, out ulong total, out ulong used, out ulong free)
     {
         if (!_memoryV2Missing)
         {
@@ -210,6 +288,7 @@ public sealed class NvmlSource : ISensorSource
                 {
                     total = v2.Total;
                     used = v2.Used;
+                    free = v2.Free;
                     return true;
                 }
             }
@@ -222,10 +301,22 @@ public sealed class NvmlSource : ISensorSource
         {
             total = v1.Total;
             used = v1.Used;
+            free = v1.Free;
             return true;
         }
-        total = used = 0;
+        total = used = free = 0;
         return false;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NvmlProcessUtilization
+    {
+        public uint Pid;
+        public ulong TimeStamp;
+        public uint SmUtil;
+        public uint MemUtil;
+        public uint EncUtil;
+        public uint DecUtil;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -260,6 +351,8 @@ public sealed class NvmlSource : ISensorSource
         [DllImport(Dll)] public static extern int nvmlDeviceGetMemoryInfo(IntPtr device, out NvmlMemory memory);
         [DllImport(Dll)] public static extern int nvmlDeviceGetMemoryInfo_v2(IntPtr device, ref NvmlMemoryV2 memory);
         [DllImport(Dll)] public static extern int nvmlDeviceGetPowerUsage(IntPtr device, out uint milliwatts);
+        [DllImport(Dll)] public static extern int nvmlDeviceGetTotalEnergyConsumption(IntPtr device, out ulong millijoules);
+        [DllImport(Dll)] public static extern int nvmlDeviceGetProcessUtilization(IntPtr device, [Out] NvmlProcessUtilization[]? samples, ref uint count, ulong lastSeenTimeStamp);
         [DllImport(Dll)] public static extern int nvmlDeviceGetEnforcedPowerLimit(IntPtr device, out uint milliwatts);
         [DllImport(Dll)] public static extern int nvmlDeviceGetClockInfo(IntPtr device, int clockType, out uint mhz);
         [DllImport(Dll)] public static extern int nvmlDeviceGetFanSpeed(IntPtr device, out uint percent);

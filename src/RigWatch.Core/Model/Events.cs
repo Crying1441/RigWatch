@@ -45,7 +45,20 @@ public sealed class LlmSessionSummary
     public double? PeakCpuPackage { get; set; }
     public double ThermalThrottleSeconds { get; set; }
     public double PowerThrottleSeconds { get; set; }
+
+    /// <summary>GPU energy from start to last activity, from the GPU's own meter when it has one.</summary>
     public double EnergyWh { get; set; }
+
+    /// <summary>Replies whose speed the runtime reported. The token fields below cover only these.</summary>
+    public int Replies { get; set; }
+    public long PromptTokens { get; set; }
+    public long OutputTokens { get; set; }
+    public double? AvgTokensPerSecond { get; set; }
+    public double? AvgFirstTokenSeconds { get; set; }
+
+    /// <summary>Whole-GPU energy per generated token, or null if no speed was reported.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? JoulesPerToken => OutputTokens > 0 && EnergyWh > 0 ? EnergyWh * 3600 / OutputTokens : null;
 }
 
 public sealed record LlmSessionRecord(long Id, string Process, long StartMs, long? EndMs, LlmSessionSummary Summary);

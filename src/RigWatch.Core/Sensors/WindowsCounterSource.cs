@@ -11,6 +11,7 @@ public sealed class WindowsCounterSource : ISensorSource
     private readonly List<PerformanceCounter> _pCounters = new();
     private readonly List<PerformanceCounter> _eCounters = new();
     private readonly List<SensorInfo> _sensors = new();
+    private readonly double? _installedGb = InstalledMemoryGb();
 
     public WindowsCounterSource(CpuTopology topology)
     {
@@ -39,6 +40,9 @@ public sealed class WindowsCounterSource : ISensorSource
 
         _sensors.Add(new SensorInfo(SensorKeys.RamUsed, "RAM used", "GB", hw, SensorCategory.Memory));
         _sensors.Add(new SensorInfo(SensorKeys.RamPct, "RAM used", "%", hw, SensorCategory.Memory));
+        _sensors.Add(new SensorInfo(SensorKeys.RamTotal, "RAM usable", "GB", hw, SensorCategory.Info));
+        _sensors.Add(new SensorInfo(SensorKeys.RamInstalled, "RAM installed", "GB", hw, SensorCategory.Info));
+        _sensors.Add(new SensorInfo(SensorKeys.RamCommitLimit, "Commit limit", "GB", hw, SensorCategory.Info));
         _sensors.Add(new SensorInfo(SensorKeys.RamCommit, "Committed memory", "GB", hw, SensorCategory.Memory));
         _sensors.Add(new SensorInfo(SensorKeys.RamCommitPct, "Committed memory", "%", hw, SensorCategory.Memory));
     }
@@ -72,9 +76,25 @@ public sealed class WindowsCounterSource : ISensorSource
             var commit = status.TotalPageFile - status.AvailPageFile;
             values.Put(SensorKeys.RamUsed, used / gb);
             values.Put(SensorKeys.RamPct, (double)used / status.TotalPhys * 100);
+            values.Put(SensorKeys.RamTotal, status.TotalPhys / gb);
+            values.Put(SensorKeys.RamInstalled, _installedGb);
             values.Put(SensorKeys.RamCommit, commit / gb);
+            values.Put(SensorKeys.RamCommitLimit, status.TotalPageFile / gb);
             if (status.TotalPageFile > 0)
                 values.Put(SensorKeys.RamCommitPct, (double)commit / status.TotalPageFile * 100);
+        }
+    }
+
+    /// <summary>Memory fitted to the board. Windows can use slightly less because firmware reserves some.</summary>
+    private static double? InstalledMemoryGb()
+    {
+        try
+        {
+            return GetPhysicallyInstalledSystemMemory(out var kb) && kb > 0 ? kb / (1024.0 * 1024) : null;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return null;
         }
     }
 
@@ -101,4 +121,7 @@ public sealed class WindowsCounterSource : ISensorSource
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetPhysicallyInstalledSystemMemory(out ulong totalKilobytes);
 }

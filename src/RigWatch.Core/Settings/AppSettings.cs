@@ -29,6 +29,9 @@ public sealed class RemoteAlertSettings
 
     public string DiscordWebhookUrl { get; set; } = "";
     public Severity MinSeverity { get; set; } = Severity.Critical;
+
+    /// <summary>Also send a recap when an LLM session ends.</summary>
+    public bool SessionSummaries { get; set; }
 }
 
 public sealed class AppSettings
@@ -53,6 +56,13 @@ public sealed class AppSettings
     public List<string> LlmProcesses { get; set; } = LlmProcessWatcher.DefaultNames.ToList();
     public string OllamaUrl { get; set; } = LlmModelProbe.DefaultOllamaUrl;
     public string LmStudioUrl { get; set; } = LlmModelProbe.DefaultLmStudioUrl;
+
+    /// <summary>Read token speeds from LM Studio's log stream.</summary>
+    public bool ReadTokenSpeed { get; set; } = true;
+
+    /// <summary>Electricity price per kWh; 0 hides costs.</summary>
+    public double ElectricityPrice { get; set; } = 0.17;
+    public string CurrencySymbol { get; set; } = "$";
     public RemoteAlertSettings RemoteAlerts { get; set; } = new();
     public List<AlertRule> AlertRules { get; set; } = AlertRule.Defaults();
     public List<DashboardCard> DashboardCards { get; set; } = DefaultCards();
@@ -65,6 +75,8 @@ public sealed class AppSettings
     {
         PollSeconds = Math.Clamp(PollSeconds, 1, 5);
         HistoryIntervalMinutes = Math.Clamp(HistoryIntervalMinutes, 1, 24 * 60);
+        ElectricityPrice = double.IsFinite(ElectricityPrice) ? Math.Clamp(ElectricityPrice, 0, 1000) : 0;
+        CurrencySymbol = string.IsNullOrWhiteSpace(CurrencySymbol) ? "$" : CurrencySymbol.Trim();
         LlmProcesses ??= new();
         RemoteAlerts ??= new();
         RemoteAlerts.Ntfy ??= "";

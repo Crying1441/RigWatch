@@ -13,7 +13,7 @@ public sealed class LlmProcessWatcher
     private readonly TimeSpan _refresh;
     private readonly Func<IEnumerable<string>> _enumerate;
     private HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
-    private string? _cached;
+    private IReadOnlyList<string> _running = Array.Empty<string>();
     private long? _lastCheck;
 
     public LlmProcessWatcher(IEnumerable<string> names, TimeSpan? refresh = null, Func<IEnumerable<string>>? enumerate = null)
@@ -29,14 +29,21 @@ public sealed class LlmProcessWatcher
         _lastCheck = null;
     }
 
-    public string? Current()
+    /// <summary>Whether a process name is one of the configured runtimes. Safe to call from any thread.</summary>
+    public bool IsLlm(string processName) => _names.Contains(processName);
+
+    /// <summary>The first running runtime, or null.</summary>
+    public string? Current() => Running().FirstOrDefault();
+
+    /// <summary>Every configured runtime that is running, without duplicates.</summary>
+    public IReadOnlyList<string> Running()
     {
         var now = Environment.TickCount64;
         if (_lastCheck is { } last && now - last < _refresh.TotalMilliseconds)
-            return _cached;
+            return _running;
         _lastCheck = now;
-        _cached = _enumerate().FirstOrDefault(n => _names.Contains(n));
-        return _cached;
+        var names = _names;
+        return _running = _enumerate().Where(names.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static string Normalize(string name)

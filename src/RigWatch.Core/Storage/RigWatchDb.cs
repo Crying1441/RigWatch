@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using RigWatch.Core.Model;
 using RigWatch.Core.Sampling;
+using RigWatch.Core.Sessions;
 
 namespace RigWatch.Core.Storage;
 
@@ -86,6 +87,23 @@ public sealed class RigWatchDb
                 end_ts INTEGER,
                 summary_json TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS ix_sessions_start ON llm_sessions(start_ts);
+            CREATE TABLE IF NOT EXISTS llm_replies(
+                id INTEGER PRIMARY KEY,
+                ts INTEGER NOT NULL,
+                runtime TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                prompt_tokens INTEGER NOT NULL,
+                output_tokens INTEGER NOT NULL,
+                tokens_per_s REAL NOT NULL,
+                first_token_s REAL,
+                total_s REAL);
+            CREATE INDEX IF NOT EXISTS ix_replies_model ON llm_replies(model_id, ts);
+            CREATE TABLE IF NOT EXISTS model_footprints(
+                model_id TEXT NOT NULL,
+                context INTEGER NOT NULL,
+                vram_gb REAL NOT NULL,
+                ts INTEGER NOT NULL,
+                PRIMARY KEY(model_id, context)) WITHOUT ROWID;
             """);
         Exec(c, $"INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '{SchemaVersion}');");
     }
@@ -223,7 +241,12 @@ public sealed class RigWatchDb
     {
         using var c = Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT MIN(ts_start) FROM buckets;";
+        // One index seek per sensor and tier; a plain MIN(ts_start) would scan the whole table.
+        cmd.CommandText = $"""
+            SELECT MIN(first) FROM (
+                SELECT (SELECT MIN(b.ts_start) FROM buckets b WHERE b.tier = t.tier AND b.sensor_id = s.id) AS first
+                FROM sensors s CROSS JOIN (SELECT {(int)Tier.Fine} AS tier UNION ALL SELECT {(int)Tier.History} UNION ALL SELECT {(int)Tier.Long}) t);
+            """;
         return cmd.ExecuteScalar() is long v ? v : null;
     }
 
@@ -327,6 +350,75 @@ public sealed class RigWatchDb
             list.Add(new LlmSessionRecord(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.IsDBNull(3) ? null : r.GetInt64(3), summary));
         }
         return list;
+    }
+
+    // ---------------------------------------------------------------- models
+
+    public void AddReply(GenerationStat g)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO llm_replies(ts, runtime, model_id, prompt_tokens, output_tokens, tokens_per_s, first_token_s, total_s)
+            VALUES($ts, $r, $m, $p, $o, $tps, $f, $t);
+            """;
+        cmd.Parameters.AddWithValue("$ts", g.TimestampMs);
+        cmd.Parameters.AddWithValue("$r", g.Runtime);
+        cmd.Parameters.AddWithValue("$m", g.ModelId);
+        cmd.Parameters.AddWithValue("$p", g.PromptTokens);
+        cmd.Parameters.AddWithValue("$o", g.OutputTokens);
+        cmd.Parameters.AddWithValue("$tps", g.TokensPerSecond);
+        cmd.Parameters.AddWithValue("$f", (object?)g.FirstTokenSeconds ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$t", (object?)g.TotalSeconds ?? DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Speed per model. Rates are weighted by tokens, so a two-word reply doesn't count as much as an essay.</summary>
+    public IReadOnlyDictionary<string, ModelSpeed> QueryModelSpeeds()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            SELECT model_id, COUNT(*), SUM(prompt_tokens), SUM(output_tokens),
+                   SUM(output_tokens) / NULLIF(SUM(output_tokens / tokens_per_s), 0), AVG(first_token_s), MAX(ts)
+            FROM llm_replies GROUP BY model_id;
+            """;
+        using var r = cmd.ExecuteReader();
+        var result = new Dictionary<string, ModelSpeed>();
+        while (r.Read())
+        {
+            result[r.GetString(0)] = new ModelSpeed(r.GetString(0), r.GetInt32(1), r.GetInt64(2), r.GetInt64(3),
+                r.IsDBNull(4) ? null : r.GetDouble(4), r.IsDBNull(5) ? null : r.GetDouble(5), r.GetInt64(6));
+        }
+        return result;
+    }
+
+    public void SaveFootprint(ModelFootprint f)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO model_footprints(model_id, context, vram_gb, ts) VALUES($m, $c, $v, $ts)
+            ON CONFLICT(model_id, context) DO UPDATE SET vram_gb = excluded.vram_gb, ts = excluded.ts;
+            """;
+        cmd.Parameters.AddWithValue("$m", f.ModelId);
+        cmd.Parameters.AddWithValue("$c", f.Context);
+        cmd.Parameters.AddWithValue("$v", f.VramGb);
+        cmd.Parameters.AddWithValue("$ts", f.TimestampMs);
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>The most recent measurement for each model.</summary>
+    public IReadOnlyDictionary<string, ModelFootprint> QueryFootprints()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT model_id, context, vram_gb, ts FROM model_footprints ORDER BY ts;";
+        using var r = cmd.ExecuteReader();
+        var result = new Dictionary<string, ModelFootprint>();
+        while (r.Read())
+            result[r.GetString(0)] = new ModelFootprint(r.GetString(0), r.GetInt64(1), r.GetDouble(2), r.GetInt64(3));
+        return result;
     }
 
     // ---------------------------------------------------------------- retention

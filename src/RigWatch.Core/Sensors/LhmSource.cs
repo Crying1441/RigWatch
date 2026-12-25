@@ -56,6 +56,9 @@ public sealed partial class LhmSource : ISensorSource
         var storageIndex = 0;
         foreach (var hw in _computer.Hardware)
         {
+            // Refreshing hardware is the slowest part of a sample, so skip what isn't read below (e.g. an integrated GPU).
+            if (hw.HardwareType is not (HardwareType.GpuNvidia or HardwareType.Cpu or HardwareType.Motherboard or HardwareType.Storage))
+                continue;
             hw.Update();
             foreach (var sub in hw.SubHardware)
                 sub.Update();
@@ -81,7 +84,7 @@ public sealed partial class LhmSource : ISensorSource
 
     private void ReadGpu(IHardware hw, string p, IDictionary<string, double> values)
     {
-        var fanFound = false;
+        double? fanRpm = null;
         foreach (var s in hw.Sensors)
         {
             var name = s.Name;
@@ -96,9 +99,8 @@ public sealed partial class LhmSource : ISensorSource
                 case SensorType.Temperature when name.Equals("GPU Core", StringComparison.OrdinalIgnoreCase):
                     Emit(values, $"{p}.temp.core", "GPU core", "°C", hw.Name, SensorCategory.Temperature, s.Value);
                     break;
-                case SensorType.Fan when !fanFound && s.Value is > 0:
-                    fanFound = true;
-                    Emit(values, $"{p}.fan.rpm", "GPU fan speed", "RPM", hw.Name, SensorCategory.Fan, s.Value);
+                case SensorType.Fan when s.Value is { } rpm:
+                    fanRpm = Math.Max(fanRpm ?? 0, rpm);
                     break;
                 case SensorType.Load when name.Equals("GPU Core", StringComparison.OrdinalIgnoreCase):
                     Emit(values, $"{p}.load.core", "GPU utilization", "%", hw.Name, SensorCategory.Load, s.Value);
@@ -109,6 +111,8 @@ public sealed partial class LhmSource : ISensorSource
                     break;
             }
         }
+        // 0 RPM is a real reading: most cards stop their fans when idle.
+        Emit(values, $"{p}.fan.rpm", "GPU fan speed", "RPM", hw.Name, SensorCategory.Fan, fanRpm);
     }
 
     private void ReadCpu(IHardware hw, IDictionary<string, double> values)
