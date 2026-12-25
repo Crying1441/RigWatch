@@ -32,6 +32,10 @@ public sealed partial class GpuProcessSource : ISensorSource
     /// </summary>
     public const double SpillVramPct = 90;
 
+    /// <summary>What is worth recording by name: enough memory to matter, and never more than a handful at once.</summary>
+    internal const double RecordMinGb = 0.1;
+    internal const int RecordMax = 10;
+
     private const double Gb = 1024.0 * 1024 * 1024;
 
     // The desktop compositor is charged for every window's surfaces, which their own programs already report.
@@ -43,6 +47,8 @@ public sealed partial class GpuProcessSource : ISensorSource
     private readonly bool _unified;
     private readonly Dictionary<int, string> _names = new();
     private readonly List<SensorInfo> _sensors = new();
+    private readonly HashSet<string> _recorded = new();
+    private readonly string _hardware;
     private IntPtr _query, _dedicated, _shared, _adapterDedicated, _adapterShared, _engines;
 
     /// <param name="hardware">Name of the main GPU, or null when there is none.</param>
@@ -55,6 +61,7 @@ public sealed partial class GpuProcessSource : ISensorSource
         _harnessOf = harnessOf;
         _adapter = adapter;
         _unified = adapter?.IsIntegrated == true;
+        _hardware = hardware ?? "";
         if (hardware == null)
             return;
 
@@ -148,7 +155,19 @@ public sealed partial class GpuProcessSource : ISensorSource
             AddMemoryTotals(_unified ? dedicated + adapterShared : dedicated, adapter.UsableGb, values);
         }
         AddLlmReadings(Processes, values);
+        foreach (var (key, name, gb) in ByProgram(Processes))
+        {
+            if (_recorded.Add(key))
+                _sensors.Add(new SensorInfo(key, name, "GB", _hardware, SensorCategory.Memory));
+            values.Put(key, gb);
+        }
     }
+
+    /// <summary>VRAM by name: an LLM app with its engine as one entry, and every window of another program as one.</summary>
+    internal static IEnumerable<(string Key, string Name, double Gb)> ByProgram(IReadOnlyList<GpuProcess> processes) => processes
+        .GroupBy(p => (p.IsLlm, Name: p.Harness ?? p.Name))
+        .Select(g => (Key: (g.Key.IsLlm ? SensorKeys.GpuVramLlmApp : SensorKeys.GpuVramProgram) + g.Key.Name, g.Key.Name, Gb: g.Sum(p => p.DedicatedGb)))
+        .Where(p => p.Gb >= RecordMinGb).OrderByDescending(p => p.Gb).Take(RecordMax);
 
     /// <summary>
     /// A GPU has separate engines (3D, compute, copy, video) that each reach 100%. Like Task Manager, a program's

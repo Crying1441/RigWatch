@@ -28,9 +28,12 @@ public sealed record LoadedModel(string Runtime, string Id, string InstanceId, s
 public sealed record LibraryModel(string Runtime, string Id, string Name, string? Quant, string? Params, double FileGb, long? MaxContext,
     string? File = null);
 
-/// <summary>What one finished reply reported about itself. Never contains prompt or reply text.</summary>
+/// <summary>
+/// What one finished reply reported about itself. Never contains prompt or reply text. <c>ContextTokens</c> is the whole
+/// conversation including the reply; some apps only report the part of the prompt they hadn't read before.
+/// </summary>
 public sealed record GenerationStat(long TimestampMs, string Runtime, string ModelId, int PromptTokens, int OutputTokens,
-    double TokensPerSecond, double? FirstTokenSeconds, double? TotalSeconds);
+    double TokensPerSecond, double? FirstTokenSeconds, double? TotalSeconds, int? ContextTokens = null);
 
 /// <summary>Speed totals for one model, across every stored reply.</summary>
 public sealed record ModelSpeed(string ModelId, int Replies, long PromptTokens, long OutputTokens, double? TokensPerSecond,

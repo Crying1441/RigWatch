@@ -194,6 +194,11 @@ public partial class App : Application
 
     private async Task CaptureAsync(string dir)
     {
+        void Insights(string tab)
+        {
+            _window!.Navigate("insights");
+            _window.CapturePage<Views.InsightsPage>().ShowTab(tab);
+        }
         void Settings(Action<Views.SettingsPage> show) => show(_window!.CapturePage<Views.SettingsPage>());
         Directory.CreateDirectory(dir);
         var now = TimeUtil.NowMs();
@@ -219,6 +224,11 @@ public partial class App : Application
                 if (last != null)
                     _window.CapturePage<Views.SessionsPage>().Select(last.Id);
             }),
+            ("insights-speed", () => Insights("speed")),
+            ("insights-calendar", () => Insights("calendar")),
+            ("insights-efficiency", () => Insights("efficiency")),
+            ("insights-vram", () => Insights("vram")),
+            ("insights-heat", () => Insights("heat")),
             ("events", () => _window!.Navigate("events")),
             ("settings", () => _window!.Navigate("settings")),
             ("settings-alerts", () => Settings(p => p.ShowCard(p.AlertsCard, p.RulesTab))),

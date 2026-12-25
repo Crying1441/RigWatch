@@ -67,6 +67,7 @@ internal sealed partial class EngineServerReader : IHarnessReader
     private int? _port;
     private long _searchedMs = long.MinValue / 2;
     private LogTail? _log;
+    private int? _logPrompt;
 
     /// <param name="logFolder">Where the desktop app keeps "*.server.log" files, if it does.</param>
     public EngineServerReader(string harness, string service, string? logFolder = null, long? startedMs = null)
@@ -173,8 +174,9 @@ internal sealed partial class EngineServerReader : IHarnessReader
                     continue;
                 if (Number(row, "decode_tok_s") is not > 0 || Number(row, "output_tokens") is not > 0)
                     continue;
-                result.Add(new GenerationStat(endMs, Harness, model, (int)(Number(row, "prompt_tokens") ?? 0), (int)Number(row, "output_tokens")!.Value,
-                    Number(row, "decode_tok_s")!.Value, Number(row, "ttft_s") ?? Number(row, "first_engine_token_s"), seconds));
+                var (prompt, output) = ((int?)Number(row, "prompt_tokens"), (int)Number(row, "output_tokens")!.Value);
+                result.Add(new GenerationStat(endMs, Harness, model, prompt ?? 0, output,
+                    Number(row, "decode_tok_s")!.Value, Number(row, "ttft_s") ?? Number(row, "first_engine_token_s"), seconds, prompt + output));
             }
         }
         catch (JsonException)
@@ -200,9 +202,34 @@ internal sealed partial class EngineServerReader : IHarnessReader
         if (newest == null)
             return Array.Empty<GenerationStat>();
         if (_log?.Path != newest)
+        {
             _log = new LogTail(newest, fromStart: HarnessLogs.CreatedAfter(newest, _startedMs));
-        return _log.ReadNew().Select(l => ParseLogLine(l, Harness, model ?? "unknown", nowMs)).OfType<GenerationStat>().ToList();
+            _logPrompt = null;
+        }
+        return _log.ReadNew().Select(l => ReadLogLine(l, model ?? "unknown", nowMs)).OfType<GenerationStat>().ToList();
     }
+
+    /// <summary>
+    /// The size of the prompt is on a line of its own before the reply, and is left out when the prompt was read in no
+    /// time: "[strata] reading the prompt: 12,148 of 12,161 tokens, 8 s so far".
+    /// </summary>
+    internal GenerationStat? ReadLogLine(string line, string model, long nowMs)
+    {
+        if (PromptLine().Match(line) is { Success: true } prompt)
+        {
+            _logPrompt = int.Parse((prompt.Groups[1].Success ? prompt.Groups[1] : prompt.Groups[2]).Value.Replace(",", ""), CultureInfo.InvariantCulture);
+            return null;
+        }
+        if (!line.StartsWith("[strata] done:", StringComparison.Ordinal))
+            return null;
+        var known = _logPrompt;
+        _logPrompt = null;
+        return ParseLogLine(line, Harness, model, nowMs) is not { } stat ? null
+            : known is { } tokens ? stat with { PromptTokens = tokens, ContextTokens = tokens + stat.OutputTokens } : stat;
+    }
+
+    [GeneratedRegex(@"^\[strata\] (?:reading the prompt: [\d,]{1,12} of ([\d,]{1,12}) tokens, \d+ s so far|max_tokens \d+ shortened to \d+: the prompt \((\d{1,9}) tokens\))")]
+    private static partial Regex PromptLine();
 
     /// <summary>For example "[strata] done: 1424 tokens in 45 s (34.2 tok/s) (stop, cancel=False)".</summary>
     internal static GenerationStat? ParseLogLine(string line, string harness, string model, long nowMs)
@@ -312,10 +339,13 @@ internal sealed class UnslothReader : IHarnessReader
             foreach (var stat in _log.ReadNew().Select(l => _parser.Read(l, poll.NowMs)).OfType<GenerationStat>())
                 if (report && poll.ReadSpeed)
                     reply(stat);
+            if (!report)
+                _parser.ForgetUnfinished();
         }
         else
         {
-            foreach (var stat in _log.ReadNew().Select(l => _parser.Read(l, poll.NowMs)).OfType<GenerationStat>())
+            var late = _parser.TakeUnfinished();
+            foreach (var stat in _log.ReadNew().Select(l => _parser.Read(l, poll.NowMs)).OfType<GenerationStat>().Concat(_parser.StillUnfinished(late)))
                 if (poll.ReadSpeed)
                     reply(stat);
         }
@@ -328,6 +358,7 @@ internal sealed partial class LlamaLogParser
 {
     private readonly string _harness;
     private readonly Dictionary<string, (double Ms, int Tokens)> _prompts = new();
+    private readonly Dictionary<string, GenerationStat> _unfinished = new();
     private string? _file;
     private double? _sizeGb;
     private long? _context;
@@ -351,6 +382,7 @@ internal sealed partial class LlamaLogParser
     public void Clear()
     {
         _prompts.Clear();
+        _unfinished.Clear();
         _file = null;
         _sizeGb = null;
         _context = null;
@@ -359,7 +391,13 @@ internal sealed partial class LlamaLogParser
     public GenerationStat? Read(string line, long nowMs)
     {
         if (line.Contains("print_timing", StringComparison.Ordinal))
-            return ReadTiming(line, nowMs);
+        {
+            ReadTiming(line, nowMs);
+            return null;
+        }
+        if (Released().Match(line) is { Success: true } end)
+            return _unfinished.Remove(end.Groups[1].Value, out var stat)
+                ? stat with { ContextTokens = int.Parse(end.Groups[2].Value, CultureInfo.InvariantCulture) } : null;
         if (_file == null && ModelFile().Match(line) is { Success: true } file)
             _file = file.Groups[1].Value;
         else if (_sizeGb == null && FileSize().Match(line) is { Success: true } size)
@@ -369,23 +407,36 @@ internal sealed partial class LlamaLogParser
         return null;
     }
 
-    private GenerationStat? ReadTiming(string line, long nowMs)
+    /// <summary>Replies whose closing line, which has the size of the conversation, hasn't been seen.</summary>
+    public IReadOnlyList<string> TakeUnfinished() => _unfinished.Keys.ToList();
+
+    public void ForgetUnfinished() => _unfinished.Clear();
+
+    /// <summary>Those of <paramref name="tasks"/> that still wait after another read, so a changed log format only costs the size.</summary>
+    public IEnumerable<GenerationStat> StillUnfinished(IReadOnlyList<string> tasks)
+    {
+        foreach (var task in tasks)
+            if (_unfinished.Remove(task, out var stat))
+                yield return stat;
+    }
+
+    private void ReadTiming(string line, long nowMs)
     {
         var m = Timing().Match(line);
         if (!m.Success)
-            return null;
+            return;
         var task = m.Groups[1].Value;
         var ms = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
         var tokens = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
         if (m.Groups[2].Success)
         {
             _prompts[task] = (ms, tokens);
-            return null;
+            return;
         }
         var hadPrompt = _prompts.Remove(task, out var prompt);
         if (ms <= 0 || tokens < 2)
-            return null;
-        return new GenerationStat(nowMs, _harness, Id, prompt.Tokens, tokens, tokens / (ms / 1000),
+            return;
+        _unfinished[task] = new GenerationStat(nowMs, _harness, Id, prompt.Tokens, tokens, tokens / (ms / 1000),
             hadPrompt ? prompt.Ms / 1000 : null, (prompt.Ms + ms) / 1000);
     }
 
@@ -398,6 +449,10 @@ internal sealed partial class LlamaLogParser
     // "initializing, n_slots = 2, n_ctx_slot = 65536", printed once the weights are in memory.
     [GeneratedRegex(@"(?:n_ctx_slot|new slot, n_ctx) = (\d{1,9})")]
     private static partial Regex SlotContext();
+
+    // "slot release: id 0 | task 7 | stop processing: n_tokens = 216, truncated = 0"
+    [GeneratedRegex(@"\| task (-?\d{1,9}) \| stop processing: n_tokens = (\d{1,9})")]
+    private static partial Regex Released();
 
     // "slot print_timing: id 0 | task 7 | prompt eval time = 1222.43 ms / 168 tokens (...", then the same with "eval time".
     [GeneratedRegex(@"\| task (-?\d{1,9}) \|\s+(prompt )?eval time =\s*(\d{1,12}(?:\.\d+)?) ms /\s*(\d{1,9}) tokens")]

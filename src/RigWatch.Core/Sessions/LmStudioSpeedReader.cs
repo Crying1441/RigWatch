@@ -89,9 +89,9 @@ public sealed class LmStudioSpeedReader : IDisposable
                 return null;
             var id = data.TryGetProperty("modelIdentifier", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString()! : "unknown";
             var ts = root.TryGetProperty("timestamp", out var t) && t.TryGetInt64(out var ms) ? ms : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            return new GenerationStat(ts, LlmModelProbe.LmStudio, id,
-                (int)(Number(stats, "promptTokensCount") ?? 0), (int)(Number(stats, "predictedTokensCount") ?? 0),
-                Number(stats, "tokensPerSecond")!.Value, Number(stats, "timeToFirstTokenSec"), Number(stats, "totalTimeSec"));
+            var (prompt, output) = ((int?)Number(stats, "promptTokensCount"), (int)(Number(stats, "predictedTokensCount") ?? 0));
+            return new GenerationStat(ts, LlmModelProbe.LmStudio, id, prompt ?? 0, output,
+                Number(stats, "tokensPerSecond")!.Value, Number(stats, "timeToFirstTokenSec"), Number(stats, "totalTimeSec"), prompt + output);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {

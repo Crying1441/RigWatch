@@ -26,6 +26,24 @@ public static class Palette
     public static readonly Color Violet = Hex("#A78BFA");
     public static readonly Color Green = Hex("#4ADE80");
 
+    /// <summary>
+    /// Colors for telling apps and models apart on the Insights page, always handed out in this order. Checked for color
+    /// blindness and contrast against the card color; neighbors in the list stay distinguishable.
+    /// </summary>
+    public static readonly Color[] Series =
+    {
+        Hex("#338CED"), Hex("#E76624"), Hex("#00A888"), Hex("#D28E05"), Hex("#E24D8B"), Hex("#0AAC23"), Hex("#9887EF"), Hex("#EB6263"),
+    };
+
+    /// <summary>One blue from dim to bright, for things that have an order, such as months.</summary>
+    public static readonly Color[] Ordered = { Hex("#1757AC"), Hex("#2370CD"), Hex("#338CED"), Hex("#6AABF1"), Hex("#9DC8F7"), Hex("#CCE3FD") };
+
+    /// <summary>An unused day, then five steps of use.</summary>
+    public static readonly Color[] UsageLevels = { Hex("#222733"), Hex("#1757AC"), Hex("#2370CD"), Hex("#338CED"), Hex("#6AABF1"), Hex("#B6D5F8") };
+
+    /// <summary>Programs that aren't LLM apps: present, but not what the page is about.</summary>
+    public static readonly Color[] Neutral = { Hex("#8A94A6"), Hex("#6A7486"), Hex("#505A6B"), Hex("#3A4250"), Hex("#2A303B") };
+
     private static readonly Color[] Fallback =
     {
         Hex("#60A5FA"), Hex("#2DD4BF"), Hex("#F472B6"), Hex("#FDE68A"), Hex("#93C5FD"), Hex("#FCA5A5"),

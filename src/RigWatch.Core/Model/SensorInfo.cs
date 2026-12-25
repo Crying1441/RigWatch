@@ -73,6 +73,12 @@ public static class SensorKeys
     public const string RamCommitPct = "ram.commit.pct";
     public const string RamCommitLimit = "ram.commit.limit";
 
+    /// <summary>VRAM of one LLM app or one other program; the name follows. Used by the VRAM timeline.</summary>
+    public const string GpuVramLlmApp = "gpu0.vram.app.llm.";
+    public const string GpuVramProgram = "gpu0.vram.app.other.";
+
+    public static bool IsVramByProgram(string key) => key.StartsWith("gpu0.vram.app.", StringComparison.Ordinal);
+
     /// <summary>Bookkeeping sensors that are stored but never offered in card and chart pickers.</summary>
-    public static bool IsInternal(string key) => key is GpuThrottleMask or GpuEnergyTotal;
+    public static bool IsInternal(string key) => key is GpuThrottleMask or GpuEnergyTotal || IsVramByProgram(key);
 }

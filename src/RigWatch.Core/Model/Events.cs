@@ -64,4 +64,4 @@ public sealed class LlmSessionSummary
 public sealed record LlmSessionRecord(long Id, string Process, long StartMs, long? EndMs, LlmSessionSummary Summary);
 
 /// <summary>A stored bucket as returned from queries (timestamps in Unix ms).</summary>
-public readonly record struct BucketPoint(long StartMs, int IntervalSeconds, double Min, double Avg, double Max);
+public readonly record struct BucketPoint(long StartMs, int IntervalSeconds, double Min, double Avg, double Max, int Samples = 1);

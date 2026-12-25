@@ -35,6 +35,16 @@ A Windows hardware monitor for people who run LLMs on their own PC. It shows wha
 
 ![LLM sessions](docs/sessions.png)
 
+**Insights.** Five graphs, each with its figures listed beside it:
+- *Speed vs. context*: how much each model slows down as a chat gets longer
+- *Usage calendar*: a year of days colored by hours, tokens or energy
+- *Efficiency*: every model by speed and energy per token, so you can see which app runs it best
+- *VRAM by app*: what filled your VRAM, and when
+- *Heat curve*: GPU temperature at each power level, month by month, to spot dust or aging thermal paste
+
+![Speed vs. context](docs/insights-speed.png)
+![Usage calendar](docs/insights-calendar.png)
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit
@@ -96,12 +106,14 @@ Worth knowing:
 
 - Drivers and firmware reserve a little memory, so a 16 GB card has about 15.9 GB usable. RigWatch shows the fitted size and bases percentages on the usable size. Hover over the value for both.
 - "Will it fit?" adds 1.5 GB to the file size for models you haven't loaded yet. The real figure depends on context length and architecture, which is why it is replaced by a measurement as soon as there is one.
+- "Speed vs. context" needs the full length of a chat with each reply. LM Studio, Unsloth, Strata and Basalt give it; llama.cpp's `--metrics` page doesn't. If Strata's server needs a key, its log leaves the length out for prompts it read in no time, so those replies are skipped.
+- "VRAM by app" starts with version 2.3. Older history only has the total.
 - Strata and Basalt keep part of a model in RAM on purpose, so the "overflowing into system RAM" alert leaves them out.
 - Windows hides the overlay behind games in exclusive full screen. Borderless and windowed games are fine.
 
 ## Privacy
 
-Everything stays on your PC, in `%LOCALAPPDATA%\RigWatch`, including your Discord webhook and ntfy topic. Treat that folder's `settings.json` like a password file and don't share it. Messages leave out your PC's name unless you turn that on. The state you pick for electricity prices is only looked up in a list inside the app. RigWatch only goes online to send the ntfy or Discord messages you set up. It asks LLM apps for their status over this PC's own loopback address.
+Everything stays on your PC, in `%LOCALAPPDATA%\RigWatch`, including your Discord webhook and ntfy topic. The history also holds the names of programs that used at least 0.1 GB of VRAM, for the "VRAM by app" graph. Treat that folder's `settings.json` like a password file and don't share it. Messages leave out your PC's name unless you turn that on. The state you pick for electricity prices is only looked up in a list inside the app. RigWatch only goes online to send the ntfy or Discord messages you set up. It asks LLM apps for their status over this PC's own loopback address.
 
 LM Studio's log stream contains reply text next to the speed figures. RigWatch keeps the figures and discards the text as it reads. You can turn this off in Settings, LLM runtimes.
 

@@ -73,6 +73,12 @@
                             <TextBlock Text="LLM sessions" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListBoxItem>
+                    <ListBoxItem Tag="insights">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="DataTrending24" FontSize="18" />
+                            <TextBlock Text="Insights" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListBoxItem>
                     <ListBoxItem Tag="events">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Alert24" FontSize="18" />

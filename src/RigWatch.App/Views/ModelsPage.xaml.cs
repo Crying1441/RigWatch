@@ -135,7 +135,7 @@ public partial class ModelsPage : UserControl
         var loaded = state.Loaded.Select(m => (m.Runtime, m.Id)).ToHashSet();
 
         FitBasis.Text = state.Library.Count == 0 ? ""
-            : $"Compared with {availableGb:0.0} GB: free VRAM plus what the loaded model would give back. Right-click a model to find its file.";
+            : $"Compared with {availableGb:0.0} GB: free VRAM plus what the loaded model would give back. Use … or right-click to find a model's file.";
         // Replacing the rows drops the user's chosen sort, so carry it over.
         var sort = Library.Items.SortDescriptions.ToList();
         var directions = Library.Columns.Select(c => c.SortDirection).ToList();
@@ -169,10 +169,36 @@ public partial class ModelsPage : UserControl
             Library.SelectedItem = row;
             break;
         }
-        // The rows are replaced while the menu is open, so remember the path instead of the row.
+        PrepareLibraryMenu();
+        e.Handled = Library.SelectedItem == null;
+    }
+
+    /// <summary>The "…" button opens the same menu as a right-click.</summary>
+    private void OnLibraryMore(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: LibraryRow row } button || Library.ContextMenu is not { } menu)
+            return;
+        Library.SelectedItem = row;
+        PrepareLibraryMenu();
+        menu.PlacementTarget = button;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.Closed += Reset;
+        menu.IsOpen = true;
+
+        // A right-click must open the menu at the mouse again.
+        void Reset(object? s, RoutedEventArgs a)
+        {
+            menu.Closed -= Reset;
+            menu.ClearValue(ContextMenu.PlacementProperty);
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+        }
+    }
+
+    /// <summary>The rows are replaced while the menu is open, so this remembers the path instead of the row.</summary>
+    private void PrepareLibraryMenu()
+    {
         _menuFile = (Library.SelectedItem as LibraryRow)?.File;
         ShowFileItem.IsEnabled = CopyPathItem.IsEnabled = _menuFile != null;
-        e.Handled = Library.SelectedItem == null;
     }
 
     private void OnShowFile(object sender, RoutedEventArgs e)

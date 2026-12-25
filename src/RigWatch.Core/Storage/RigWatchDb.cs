@@ -106,6 +106,18 @@ public sealed class RigWatchDb
                 PRIMARY KEY(model_id, context)) WITHOUT ROWID;
             """);
         Exec(c, $"INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '{SchemaVersion}');");
+        // Added in 2.3; older replies keep null.
+        if (!HasColumn(c, "llm_replies", "context_tokens"))
+            Exec(c, "ALTER TABLE llm_replies ADD COLUMN context_tokens INTEGER;");
+    }
+
+    private static bool HasColumn(SqliteConnection c, string table, string column)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info($t) WHERE name = $c;";
+        cmd.Parameters.AddWithValue("$t", table);
+        cmd.Parameters.AddWithValue("$c", column);
+        return (long)cmd.ExecuteScalar()! > 0;
     }
 
     private static void Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null)
@@ -243,7 +255,7 @@ public sealed class RigWatchDb
         using var c = Open();
         using var cmd = c.CreateCommand();
         cmd.CommandText = """
-            SELECT ts_start, interval_s, min, avg, max FROM buckets
+            SELECT ts_start, interval_s, min, avg, max, samples FROM buckets
             WHERE tier=$t AND sensor_id=$s AND ts_start >= $from AND ts_start <= $to
             ORDER BY ts_start;
             """;
@@ -254,8 +266,26 @@ public sealed class RigWatchDb
         using var r = cmd.ExecuteReader();
         var list = new List<BucketPoint>();
         while (r.Read())
-            list.Add(new BucketPoint(r.GetInt64(0), r.GetInt32(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4)));
+            list.Add(new BucketPoint(r.GetInt64(0), r.GetInt32(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetInt32(5)));
         return list;
+    }
+
+    /// <summary>When the first of these sensors was first stored in a tier, or null when none was.</summary>
+    public long? FirstStored(IEnumerable<string> keys, Tier tier)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT MIN(ts_start) FROM buckets WHERE tier = $t AND sensor_id = $s;";
+        cmd.Parameters.AddWithValue("$t", (int)tier);
+        var sensor = cmd.Parameters.Add("$s", SqliteType.Integer);
+        long? first = null;
+        foreach (var id in keys.Select(SensorId).OfType<long>())
+        {
+            sensor.Value = id;
+            if (cmd.ExecuteScalar() is long at && !(at >= first))
+                first = at;
+        }
+        return first;
     }
 
     public long? EarliestTimestamp()
@@ -380,12 +410,13 @@ public sealed class RigWatchDb
         using var c = Open();
         using var cmd = c.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO llm_replies(ts, runtime, model_id, prompt_tokens, output_tokens, tokens_per_s, first_token_s, total_s)
-            VALUES($ts, $r, $m, $p, $o, $tps, $f, $t);
+            INSERT INTO llm_replies(ts, runtime, model_id, prompt_tokens, output_tokens, tokens_per_s, first_token_s, total_s, context_tokens)
+            VALUES($ts, $r, $m, $p, $o, $tps, $f, $t, $c);
             """;
         cmd.Parameters.AddWithValue("$ts", g.TimestampMs);
         cmd.Parameters.AddWithValue("$r", g.Runtime);
         cmd.Parameters.AddWithValue("$m", g.ModelId);
+        cmd.Parameters.AddWithValue("$c", (object?)g.ContextTokens ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$p", g.PromptTokens);
         cmd.Parameters.AddWithValue("$o", g.OutputTokens);
         cmd.Parameters.AddWithValue("$tps", g.TokensPerSecond);
@@ -412,6 +443,46 @@ public sealed class RigWatchDb
                 r.IsDBNull(4) ? null : r.GetDouble(4), r.IsDBNull(5) ? null : r.GetDouble(5), r.GetInt64(6));
         }
         return result;
+    }
+
+    /// <summary>Replies for which the size of the conversation is known, oldest first.</summary>
+    public IReadOnlyList<Insights.ReplyRow> QueryReplies()
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT ts, runtime, model_id, output_tokens, tokens_per_s, context_tokens FROM llm_replies WHERE context_tokens IS NOT NULL ORDER BY ts;";
+        using var r = cmd.ExecuteReader();
+        var list = new List<Insights.ReplyRow>();
+        while (r.Read())
+            list.Add(new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetDouble(4), r.GetInt32(5)));
+        return list;
+    }
+
+    /// <summary>Power, temperature and fan over the same stretches of time: hourly rows, then the finer ones from where they start.</summary>
+    public IReadOnlyList<Insights.HeatRow> QueryHeat(long fromMs)
+    {
+        if (SensorId(SensorKeys.GpuPower) is not { } power || SensorId(SensorKeys.GpuTempCore) is not { } core)
+            return Array.Empty<Insights.HeatRow>();
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT p.ts_start, p.interval_s, p.avg, t.avg, f.min FROM buckets p
+            JOIN buckets t ON t.tier = p.tier AND t.sensor_id = $t AND t.ts_start = p.ts_start
+            LEFT JOIN buckets f ON f.tier = p.tier AND f.sensor_id = $f AND f.ts_start = p.ts_start
+            WHERE p.sensor_id = $p AND p.ts_start >= $from AND (p.tier = {(int)Tier.History} OR (p.tier = {(int)Tier.Long} AND p.ts_start + p.interval_s * 1000 <=
+                COALESCE((SELECT MIN(ts_start) FROM buckets WHERE tier = {(int)Tier.History} AND sensor_id = $p), $max)))
+            ORDER BY p.ts_start;
+            """;
+        cmd.Parameters.AddWithValue("$p", power);
+        cmd.Parameters.AddWithValue("$t", core);
+        cmd.Parameters.AddWithValue("$f", SensorId(SensorKeys.GpuFanPct) ?? -1);
+        cmd.Parameters.AddWithValue("$from", fromMs);
+        cmd.Parameters.AddWithValue("$max", long.MaxValue);
+        using var r = cmd.ExecuteReader();
+        var list = new List<Insights.HeatRow>();
+        while (r.Read())
+            list.Add(new(r.GetInt64(0), r.GetInt32(1), r.GetDouble(2), r.GetDouble(3), r.IsDBNull(4) ? null : r.GetDouble(4)));
+        return list;
     }
 
     public void SaveFootprint(ModelFootprint f)

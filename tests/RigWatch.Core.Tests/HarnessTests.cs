@@ -106,6 +106,7 @@ public class HarnessTests
         var stat = Assert.Single(reader.NewReplies(Metrics("m", Row("r_2", 1000), Row("r_1", 900)), null));
         Assert.Equal(("Basalt", "m", 30, 100, 50.5, 0.4, 1_002_000L),
             (stat.Runtime, stat.ModelId, stat.PromptTokens, stat.OutputTokens, stat.TokensPerSecond, stat.FirstTokenSeconds!.Value, stat.TimestampMs));
+        Assert.Equal(130, stat.ContextTokens);
         Assert.Empty(reader.NewReplies(Metrics("m", Row("r_2", 1000), Row("r_1", 900)), null));
 
         // The same id again after a server restart is a new request, and switching models back doesn't repeat old ones.
@@ -146,6 +147,7 @@ public class HarnessTests
         0.21.653.511 I slot print_timing: id  0 | task 7 | prompt eval time =    1222.43 ms /   168 tokens (    7.28 ms per token,   137.43 tokens per second)
         0.21.653.517 I slot print_timing: id  0 | task 7 |        eval time =    2000.00 ms /    90 tokens (   22.22 ms per token,    45.00 tokens per second)
         0.21.653.517 I slot print_timing: id  0 | task 7 |       total time =    3222.43 ms /   258 tokens
+        0.21.653.600 I slot      release: id  0 | task 7 | stop processing: n_tokens = 1216, truncated = 0
 
         """;
 
@@ -168,13 +170,14 @@ public class HarnessTests
             Assert.Equal("Qwen4-35B-A3B · Q5_K_M · 64k ctx", Assert.Single(reader.Loaded).Description);
 
             // A reply that is only half written counts once it is complete.
-            var half = UnslothReply.Length - 200;
+            var half = UnslothReply.Length - 300;
             File.AppendAllText(log, UnslothReply[..half]);
             reader.PollLog(ports, poll, replies.Add);
             File.AppendAllText(log, UnslothReply[half..]);
             reader.PollLog(ports, poll, replies.Add);
             var stat = Assert.Single(replies);
-            Assert.Equal((168, 90, 45d), (stat.PromptTokens, stat.OutputTokens, stat.TokensPerSecond));
+            // The prompt count leaves out what was still in memory from the last turn; the context doesn't.
+            Assert.Equal((168, 90, 45d, 1216), (stat.PromptTokens, stat.OutputTokens, stat.TokensPerSecond, stat.ContextTokens));
             Assert.Equal(1.22243, stat.FirstTokenSeconds!.Value, 5);
             Assert.Equal(reader.Loaded[0].Id, stat.ModelId);
 
@@ -186,6 +189,54 @@ public class HarnessTests
         {
             dir.Delete(recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unsloth_reply_still_counts_when_the_log_never_says_how_long_the_chat_is(bool started)
+    {
+        var dir = Directory.CreateTempSubdirectory("rigwatch-test");
+        try
+        {
+            var noSize = UnslothReply[..UnslothReply.IndexOf("0.21.653.600", StringComparison.Ordinal)];
+            var log = Path.Combine(dir.FullName, "llama-1-port-5000-try0.log");
+            File.WriteAllText(log, UnslothHead + noSize);
+            var replies = new List<GenerationStat>();
+            var ports = new HashSet<int> { 5000 };
+            var poll = new HarnessPoll(Array.Empty<LlmProcess>(), new HashSet<int>(), ReadSpeed: true, 9_000);
+
+            // A reply from before RigWatch started stays out for good, not just for the first look.
+            var reader = new UnslothReader(dir.FullName, startedMs: started ? 0 : TimeUtil.NowMs() + 60_000);
+            for (var i = 0; i < 3; i++)
+                reader.PollLog(ports, poll, replies.Add);
+            Assert.Equal(started ? 1 : 0, replies.Count);
+            replies.Clear();
+
+            File.AppendAllText(log, noSize);
+            for (var i = 0; i < 3; i++)
+                reader.PollLog(ports, poll, replies.Add);
+            var stat = Assert.Single(replies);
+            Assert.Equal((90, (int?)null), (stat.OutputTokens, stat.ContextTokens));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Strata_log_gives_the_size_of_the_chat_when_the_prompt_took_a_while()
+    {
+        var reader = new EngineServerReader(Harness.Strata, "strata", startedMs: 0);
+        int? Context(params string[] lines) => lines.Select(l => reader.ReadLogLine(l, "qwen", 5)).OfType<GenerationStat>().Single().ContextTokens;
+        const string done = "[strata] done: 100 tokens in 5 s (34.2 tok/s) (stop, cancel=False)";
+
+        Assert.Equal(12_261, Context("[strata] reading the prompt: 40 of 12,161 tokens, 2 s so far", "[strata] reading the prompt: 12,148 of 12,161 tokens, 8 s so far", done));
+        Assert.Equal(20_936, Context("[strata] max_tokens 13820 shortened to 11924: the prompt (20836 tokens) leaves that much of the context (32768)", done));
+        // Nothing was said about this prompt, and the last one's size must not be used for it.
+        Assert.Null(Context(done));
+        Assert.Null(Context("[strata] reading the prompt: 2 of max 2867 tokens, 8.0 tok/s, 1 s", done));
     }
 
     // ---- Plain llama.cpp ----

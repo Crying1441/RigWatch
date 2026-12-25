@@ -85,6 +85,7 @@ public partial class MainWindow : FluentWindow
                 "history" => new HistoryPage(),
                 "models" => new ModelsPage(),
                 "sessions" => new SessionsPage(),
+                "insights" => new InsightsPage(),
                 "events" => new EventsPage(),
                 "settings" => new SettingsPage(),
                 _ => new DashboardPage(),
