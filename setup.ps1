@@ -1,23 +1,19 @@
 <#
 .SYNOPSIS
-    Builds and installs RigWatch for the current user, and installs the PawnIO driver used for CPU/board sensors.
+    Builds and installs RigWatch for the current user. Never installs a driver.
 
 .DESCRIPTION
-    - Installs or upgrades PawnIO (2.1.0+) through winget. The driver sits idle until CPU sensors are switched on in
-      RigWatch settings; GPU monitoring never needs it.
     - Publishes RigWatch as one self-contained RigWatch.exe (no .NET runtime needed) to %LOCALAPPDATA%\Programs\RigWatch.
     - Adds a Start menu shortcut and, with -StartWithWindows, a per-user autostart entry (starts minimized to the tray).
 
 .EXAMPLE
     .\setup.ps1
     .\setup.ps1 -StartWithWindows
-    .\setup.ps1 -SkipPawnIO
     .\setup.ps1 -Uninstall
 #>
 [CmdletBinding()]
 param(
     [switch]$StartWithWindows,
-    [switch]$SkipPawnIO,
     [switch]$Uninstall,
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\RigWatch')
 )
@@ -47,34 +43,10 @@ if ($Uninstall) {
     Remove-Item $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "Removed the app, shortcut and autostart entry."
     Write-Host "Your history is kept in $env:LOCALAPPDATA\RigWatch (delete that folder to remove it)."
-    Write-Host "PawnIO was left installed. To remove it: winget uninstall --id namazso.PawnIO -e"
+    if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PawnIO') {
+        Write-Host "The PawnIO driver is still on this PC. If nothing else needs it: winget uninstall --id namazso.PawnIO -e"
+    }
     return
-}
-
-# --- PawnIO ---------------------------------------------------------------------------------------------------------
-if (-not $SkipPawnIO) {
-    Write-Step 'Installing PawnIO driver (needed only when CPU sensors are enabled)'
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        Write-Warning 'winget was not found. Install PawnIO 2.1.0+ manually from https://pawnio.eu, or rerun with -SkipPawnIO.'
-    }
-    else {
-        $listed = winget list --id namazso.PawnIO -e --accept-source-agreements 2>$null | Out-String
-        if ($listed -match 'namazso\.PawnIO') {
-            Write-Host 'PawnIO is installed; checking for an upgrade...'
-            winget upgrade --id namazso.PawnIO -e --accept-package-agreements --accept-source-agreements
-        }
-        else {
-            Write-Host 'Windows will ask for administrator approval to install the driver.'
-            winget install --id namazso.PawnIO -e --accept-package-agreements --accept-source-agreements
-        }
-        # winget returns non-zero for "no applicable upgrade"; judge success by the driver service instead.
-        if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PawnIO') {
-            Write-Host 'PawnIO driver is present.' -ForegroundColor Green
-        }
-        else {
-            Write-Warning 'PawnIO does not appear to be installed. GPU monitoring works without it; CPU sensors will stay unavailable.'
-        }
-    }
 }
 
 # --- Build and install ----------------------------------------------------------------------------------------------
@@ -106,4 +78,4 @@ Write-Host "`nRigWatch installed." -ForegroundColor Green
 Write-Host "  App:      $exe"
 Write-Host "  Data:     $env:LOCALAPPDATA\RigWatch"
 Write-Host "  Start it from the Start menu, or run: & '$exe'"
-Write-Host "  CPU/board temperatures are off by default; turn them on in Settings (RigWatch will ask for admin)."
+Write-Host "  CPU and board temperatures are off and need a driver that RigWatch does not install. Settings explains the choice."
