@@ -542,7 +542,8 @@ public partial class TimeSeriesChart : UserControl
             return null;
         var largest = capacities.Max(c => c!.Value.Total);
         var nominal = capacities.First(c => c!.Value.Total == largest)!.Value.Nominal;
-        return (largest, $"{nominal:0.#} GB");
+        // The page file grows and shrinks, so this limit is only today's.
+        return (largest, $"{nominal:0.#} GB" + (items.Any(i => i.Key == SensorKeys.RamCommit) ? " now" : ""));
     }
 
     private static IEnumerable<(int Start, int Count)> Segments(double[] values)
@@ -574,12 +575,6 @@ public partial class TimeSeriesChart : UserControl
 
     private void FitY(bool right, IYAxis axis)
     {
-        if (right && _rightFull is { } full)
-        {
-            MainPlot.Plot.Axes.SetLimitsY(0, full.Value * 1.04, axis);
-            return;
-        }
-
         double lo = double.MaxValue, hi = double.MinValue;
         var band = BandToggle.IsChecked == true;
         foreach (var item in _series.Where(s => s.IsVisible && s.RightAxis == right))
@@ -594,6 +589,12 @@ public partial class TimeSeriesChart : UserControl
                 lo = Math.Min(lo, band ? p.Min[i] : p.Avg[i]);
                 hi = Math.Max(hi, band ? p.Max[i] : p.Avg[i]);
             }
+        }
+        if (right && _rightFull is { } full)
+        {
+            // Windows can grow the page file, so committed memory may once have been above today's maximum.
+            MainPlot.Plot.Axes.SetLimitsY(0, Math.Max(full.Value, hi) * 1.04, axis);
+            return;
         }
         if (lo > hi)
         {

@@ -11,8 +11,8 @@ namespace RigWatch.App.Views;
 public partial class HistoryPage : UserControl
 {
     private readonly List<string> _selected = new();
-    private readonly Dictionary<string, CheckBox> _checks = new();
     private bool _suppressViewChange;
+    private bool _detailOpen;
 
     public HistoryPage()
     {
@@ -21,7 +21,7 @@ public partial class HistoryPage : UserControl
         _selected.AddRange(KnownKeys(first?.Keys ?? new List<string> { SensorKeys.GpuTempCore }));
         BuildSensorList();
         BuildViews(first?.Name);
-        Chart.SetSeries(_selected);
+        Draw();
         Chart.SetPreset(TimeSpan.FromHours(24));
         AppServices.Current.SettingsChanged += () => BuildViews((ViewsCombo.SelectedItem as SavedView)?.Name);
         IsVisibleChanged += (_, _) =>
@@ -36,9 +36,12 @@ public partial class HistoryPage : UserControl
     {
         if (key != null && !_selected.Contains(key))
         {
+            // In place of the same reading in another unit: an alert set in % should be seen in %.
+            var known = Known;
+            _selected.RemoveAll(k => HistoryCatalog.ListedAs(k, known) == HistoryCatalog.ListedAs(key, known));
             _selected.Add(key);
             BuildSensorList();
-            Chart.SetSeries(_selected);
+            Draw();
         }
         Chart.SetFixedRange(fromMs, toMs);
     }
@@ -50,20 +53,24 @@ public partial class HistoryPage : UserControl
         return known.Count == 0 ? keys : keys.Where(known.ContainsKey);
     }
 
+    private static HashSet<string> Known => AppServices.Current.Monitor.Sensors.Keys.ToHashSet();
+
+    private void Draw() => Chart.SetSeries(HistoryCatalog.Draw(_selected, AppServices.Current.Monitor.Sensors));
+
     private void BuildSensorList()
     {
         var filter = SearchBox.Text?.Trim() ?? "";
         SensorList.Children.Clear();
-        _checks.Clear();
 
+        var known = Known;
+        var ticked = _selected.Select(k => HistoryCatalog.ListedAs(k, known)).ToHashSet();
         var sensors = AppServices.Current.Monitor.Sensors.Values
-            .Where(s => !SensorKeys.IsInternal(s.Key))
             .Where(s => filter.Length == 0 || s.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
                                            || s.Key.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            .GroupBy(Group)
-            .OrderBy(g => GroupOrder(g.Key));
+            .OrderBy(s => GroupOrder(Group(s))).ThenBy(s => s.Name)
+            .ToLookup(s => HistoryCatalog.PlaceOf(s.Key, known));
 
-        foreach (var group in sensors)
+        foreach (var group in sensors[HistoryPlace.Listed].GroupBy(Group))
         {
             SensorList.Children.Add(new TextBlock
             {
@@ -72,28 +79,79 @@ public partial class HistoryPage : UserControl
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 10, 0, 4),
             });
-            foreach (var s in group.OrderBy(s => s.Name))
-            {
-                var label = new StackPanel { Orientation = Orientation.Horizontal };
-                label.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Palette.Brush(Palette.For(s.Key)), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
-                label.Children.Add(new TextBlock { Text = s.Name, VerticalAlignment = VerticalAlignment.Center });
-                if (s.Unit.Length > 0)
-                    label.Children.Add(new TextBlock { Text = s.Unit, Foreground = (Brush)FindResource("RwTextMutedBrush"), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-
-                var check = new CheckBox { Content = label, IsChecked = _selected.Contains(s.Key), Tag = s.Key, Margin = new Thickness(0, 1, 0, 1) };
-                check.Click += OnSensorToggled;
-                _checks[s.Key] = check;
-                SensorList.Children.Add(check);
-            }
+            foreach (var s in group)
+                SensorList.Children.Add(SensorCheck(s, ticked.Contains(s.Key)));
         }
+
+        // A saved view can still use a reading that is no longer offered; it stays here until it is unticked.
+        var detail = sensors[HistoryPlace.Detail].Concat(sensors[HistoryPlace.Unlisted].Where(s => ticked.Contains(s.Key))).ToList();
+        if (detail.Count == 0)
+            return;
+        var rows = new StackPanel();
+        foreach (var s in detail)
+            rows.Children.Add(SensorCheck(s, ticked.Contains(s.Key)));
+        AddDetail(rows, detail.Count, _detailOpen || filter.Length > 0 || detail.Any(s => ticked.Contains(s.Key)));
+    }
+
+    private void AddDetail(StackPanel rows, int count, bool open)
+    {
+        var arrow = new Wpf.Ui.Controls.SymbolIcon { FontSize = 14, Margin = new Thickness(0, 0, 6, 0) };
+        var header = new StackPanel { Orientation = Orientation.Horizontal };
+        header.Children.Add(arrow);
+        header.Children.Add(new TextBlock { Text = $"More detail ({count})", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var button = new Button
+        {
+            Content = header,
+            Style = (Style)FindResource("RwIconButton"),
+            Foreground = (Brush)FindResource("RwTextMutedBrush"),
+            Margin = new Thickness(-4, 10, 0, 2),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, "More detail");
+
+        void Show(bool show)
+        {
+            rows.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            arrow.Symbol = show ? Wpf.Ui.Controls.SymbolRegular.ChevronDown20 : Wpf.Ui.Controls.SymbolRegular.ChevronRight20;
+        }
+        Show(open);
+        button.Click += (_, _) =>
+        {
+            _detailOpen = rows.Visibility != Visibility.Visible;
+            Show(_detailOpen);
+        };
+        SensorList.Children.Add(button);
+        SensorList.Children.Add(rows);
+    }
+
+    private CheckBox SensorCheck(SensorInfo s, bool ticked)
+    {
+        var either = HistoryCatalog.PercentOf(s.Key) is { } percent && AppServices.Current.Monitor.Sensor(percent) != null;
+        var unit = either ? $"{s.Unit} or %" : s.Unit == "flag" ? "on/off" : s.Unit;
+        var label = new StackPanel { Orientation = Orientation.Horizontal };
+        label.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Palette.Brush(Palette.For(s.Key)), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
+        label.Children.Add(new TextBlock { Text = s.Name, VerticalAlignment = VerticalAlignment.Center });
+        if (unit.Length > 0)
+            label.Children.Add(new TextBlock { Text = unit, Foreground = (Brush)FindResource("RwTextMutedBrush"), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+
+        var check = new CheckBox
+        {
+            Content = label,
+            IsChecked = ticked,
+            Tag = s.Key,
+            Margin = new Thickness(0, 1, 0, 1),
+            ToolTip = either ? "Drawn in GB on its own or with other memory, and in % next to other readings so the lines share a scale." : null,
+        };
+        check.Click += OnSensorToggled;
+        return check;
     }
 
     private static string Group(SensorInfo s) => s.Category switch
     {
+        _ when s.Key.StartsWith("llm") || s.Key.EndsWith(".vram.llm") || s.Key.EndsWith(".vram.spill") => "Models",
         _ when s.Key.StartsWith("gpu") && s.Category == SensorCategory.Temperature => "GPU temperatures",
-        _ when s.Key.StartsWith("gpu") && s.Category == SensorCategory.Flag => "GPU throttle flags",
+        _ when s.Key.StartsWith("gpu") && s.Category == SensorCategory.Flag => "GPU throttling",
         _ when s.Key.StartsWith("gpu") => "GPU load, power and memory",
-        _ when s.Key.StartsWith("llm") => "GPU load, power and memory",
         _ when s.Key.StartsWith("cpu") => "CPU",
         _ when s.Key.StartsWith("ram") => "System memory",
         _ when s.Key.StartsWith("board") => "Motherboard",
@@ -105,26 +163,27 @@ public partial class HistoryPage : UserControl
     {
         "GPU temperatures" => 0,
         "GPU load, power and memory" => 1,
-        "GPU throttle flags" => 2,
-        "CPU" => 3,
-        "System memory" => 4,
-        "Motherboard" => 5,
-        "Storage" => 6,
-        _ => 7,
+        "Models" => 2,
+        "GPU throttling" => 3,
+        "CPU" => 4,
+        "System memory" => 5,
+        "Motherboard" => 6,
+        "Storage" => 7,
+        _ => 8,
     };
 
     private void OnSensorToggled(object sender, RoutedEventArgs e)
     {
         if (sender is not CheckBox { Tag: string key } check)
             return;
-        if (check.IsChecked == true && !_selected.Contains(key))
+        var known = Known;
+        _selected.RemoveAll(k => HistoryCatalog.ListedAs(k, known) == key);
+        if (check.IsChecked == true)
             _selected.Add(key);
-        else if (check.IsChecked != true)
-            _selected.Remove(key);
         _suppressViewChange = true;
         ViewsCombo.SelectedItem = null;
         _suppressViewChange = false;
-        Chart.SetSeries(_selected);
+        Draw();
     }
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e) => BuildSensorList();
@@ -144,9 +203,8 @@ public partial class HistoryPage : UserControl
             return;
         _selected.Clear();
         _selected.AddRange(KnownKeys(view.Keys));
-        foreach (var (key, check) in _checks)
-            check.IsChecked = _selected.Contains(key);
-        Chart.SetSeries(_selected);
+        BuildSensorList();
+        Draw();
     }
 
     private void OnSaveView(object sender, RoutedEventArgs e)
