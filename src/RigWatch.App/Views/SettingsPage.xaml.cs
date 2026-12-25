@@ -95,6 +95,7 @@ public partial class SettingsPage : UserControl
         CpuToggle.IsChecked = s.CpuSensorsEnabled;
         StartWithWindowsCheck.IsChecked = SystemIntegration.GetStartWithWindows();
         StartMinimizedCheck.IsChecked = s.StartMinimized;
+        DrawWithGpuCheck.IsChecked = s.DrawWithGpu;
         SavedText.Text = "";
         UpdateInfo();
     }
@@ -420,6 +421,7 @@ public partial class SettingsPage : UserControl
         s.CpuSensorsEnabled = CpuToggle.IsChecked == true;
         s.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
         s.StartMinimized = StartMinimizedCheck.IsChecked == true;
+        s.DrawWithGpu = DrawWithGpuCheck.IsChecked == true;
         s.Normalize();
         if (s.CpuSensorsEnabled && !old.CpuSensorsEnabled && !await ConfirmDriverAsync())
             s.CpuSensorsEnabled = false;

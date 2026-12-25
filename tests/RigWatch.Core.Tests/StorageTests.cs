@@ -113,13 +113,14 @@ public sealed class StorageTests : IDisposable
     public void Settings_round_trip_and_normalize()
     {
         var path = Path.Combine(_dir, "settings.json");
-        var settings = new AppSettings { PollSeconds = 9, HistoryIntervalMinutes = 8 };
+        var settings = new AppSettings { PollSeconds = 9, HistoryIntervalMinutes = 8, DrawWithGpu = true };
         settings.AlertRules.RemoveAll(r => r.Id == "vram-full");
         SettingsStore.Save(settings, path);
 
         var loaded = SettingsStore.Load(path);
         Assert.Equal(5, loaded.PollSeconds);
         Assert.Equal(8, loaded.HistoryIntervalMinutes);
+        Assert.True(loaded.DrawWithGpu);
         Assert.Contains(loaded.AlertRules, r => r.Id == "vram-full");
     }
 }

@@ -48,6 +48,7 @@ public partial class App : Application
         }
 
         var settings = SettingsStore.Load();
+        ApplyRenderMode(settings);
         var elevated = SystemIntegration.IsElevated();
 
         if (settings.CpuSensorsEnabled && !elevated && !args.Contains("--no-elevate"))
@@ -119,6 +120,7 @@ public partial class App : Application
             services.SettingsChanged += ApplyOverlay;
             ApplyOverlay();
         }
+        services.SettingsChanged += () => ApplyRenderMode(services.Settings);
 
         _monitor.Start();
         StartShowListener();
@@ -162,8 +164,19 @@ public partial class App : Application
         _overlay.Show();
     }
 
+    private static void ApplyRenderMode(AppSettings settings) =>
+        System.Windows.Media.RenderOptions.ProcessRenderMode = settings.DrawWithGpu
+            ? System.Windows.Interop.RenderMode.Default
+            : System.Windows.Interop.RenderMode.SoftwareOnly;
+
     private void StartTrimTimer()
     {
+        // .NET only cleans up after some 40 MB of leftovers, and doesn't count the chart images that hang on to them.
+        // Looking at just the recent ones takes a millisecond or two.
+        var tidy = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(20) };
+        tidy.Tick += (_, _) => GC.Collect(1);
+        tidy.Start();
+
         _ = TrimSoonAsync();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
         timer.Tick += (_, _) =>
@@ -257,6 +270,13 @@ public partial class App : Application
                 await Task.Delay(1500);
                 RigWatch.App.MainWindow.SaveSnapshot(overlay, Path.Combine(dir, "overlay.png"));
                 overlay.Close();
+            }
+            // For tools\measure-memory.ps1: "--hold 60" keeps running that long, "--hide" with the window closed to the tray.
+            if (Environment.GetCommandLineArgs() is var all && Array.IndexOf(all, "--hold") is > 0 and var at && double.TryParse(all.ElementAtOrDefault(at + 1), out var seconds))
+            {
+                if (all.Contains("--hide"))
+                    _window!.Hide();
+                await Task.Delay(TimeSpan.FromSeconds(seconds));
             }
         }
         catch (Exception ex)

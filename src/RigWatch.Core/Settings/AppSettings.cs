@@ -80,6 +80,9 @@ public sealed class AppSettings
     public bool CpuSensorsEnabled { get; set; }
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
+
+    /// <summary>Off, the window takes no VRAM and less RAM, which are better spent on models.</summary>
+    public bool DrawWithGpu { get; set; }
     public bool ToastNotifications { get; set; } = true;
 
     public List<string> LlmProcesses { get; set; } = LlmProcessWatcher.DefaultNames.ToList();

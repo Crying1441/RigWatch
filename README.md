@@ -111,6 +111,17 @@ Worth knowing:
 - Strata and Basalt keep part of a model in RAM on purpose, so the "overflowing into system RAM" alert leaves them out.
 - Windows hides the overlay behind games in exclusive full screen. Borderless and windowed games are fine.
 
+## Memory
+
+RigWatch shares a PC with models that need every gigabyte, so it is kept small. Measured with version 2.3 on a 64 GB PC with 90 sessions of history:
+
+| | RAM in use | VRAM |
+|---|---|---|
+| In the tray | about 30 MB | 0 |
+| Window open | 110 to 130 MB | 0 |
+
+The window is drawn without the graphics card to keep VRAM free. If scrolling feels slow, turn on "Draw the window with the graphics card" in Settings, App. Discord updates every 10 seconds make no measurable difference. The exe is about 190 MB because it isn't compressed: .NET would unpack a compressed one into RAM, which took about 85 MB more.
+
 ## Privacy
 
 Everything stays on your PC, in `%LOCALAPPDATA%\RigWatch`, including your Discord webhook and ntfy topic. The history also holds the names of programs that used at least 0.1 GB of VRAM, for the "VRAM by app" graph. Treat that folder's `settings.json` like a password file and don't share it. Messages leave out your PC's name unless you turn that on. The state you pick for electricity prices is only looked up in a list inside the app. RigWatch only goes online to send the ntfy or Discord messages you set up. It asks LLM apps for their status over this PC's own loopback address.
@@ -123,6 +134,7 @@ LM Studio's log stream contains reply text next to the speed figures. RigWatch k
 dotnet build
 dotnet test
 .\tools\build-release.ps1 -OutDir dist\release   # one RigWatch.exe to give to other people
+.\tools\measure-memory.ps1 -Exe dist\release\RigWatch.exe   # RAM in the tray and with the window open
 ```
 
 `build-release.ps1` stops if the finished app or the repository contains a Discord webhook, your ntfy topic, user folder, PC name or git email, or a driver.

@@ -24,7 +24,9 @@
     <AssemblyName>RigWatch</AssemblyName>
     <RootNamespace>RigWatch.App</RootNamespace>
     <NoWarn>$(NoWarn);NU1701;WFAC010</NoWarn>
+    <!-- Both trade a little speed that a monitor doesn't need for less memory. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
     <ApplicationIcon>Assets\RigWatch.ico</ApplicationIcon>
     <Version>2.3.0</Version>
     <Product>RigWatch</Product>

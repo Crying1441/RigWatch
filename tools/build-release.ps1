@@ -3,8 +3,8 @@
     Builds RigWatch.exe for other people, and stops if anything private to this PC ended up in it.
 
 .DESCRIPTION
-    The finished exe is compressed, so searching it would find nothing. This first builds an uncompressed copy, searches
-    that and every file in the repository, and only then builds the real one. It looks for this PC's saved Discord webhook
+    Builds into a temporary folder, searches that exe and every file in the repository, and only then copies the exe to
+    OutDir. This only works while the exe is not compressed. It looks for this PC's saved Discord webhook
     and ntfy topic, any other Discord webhook, the user folder, the PC name and the git email address, and for drivers.
     It says what kind of thing it found and where, never the value.
 
@@ -43,21 +43,24 @@ function Find-Private([string]$file) {
 }
 
 try {
-    Write-Host 'Building a copy to check...'
-    dotnet publish $project -p:PublishProfile=SingleFile -p:EnableCompressionInSingleFile=false -o $check --nologo -v q
+    Write-Host 'Building...'
+    dotnet publish $project -p:PublishProfile=SingleFile -o $check --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 
     $found = @(Get-ChildItem $check -Recurse -File | ForEach-Object { Find-Private $_.FullName })
     $found += @(git -C $root ls-files | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ } | ForEach-Object { Find-Private $_ })
     $found += @(Get-ChildItem $check -Recurse -File | Where-Object { $_.Name -ne 'RigWatch.exe' } | ForEach-Object { "an unexpected extra file: $($_.Name)" })
     if ($latin.GetString([IO.File]::ReadAllBytes((Join-Path $check 'RigWatch.exe'))) -match '(?i)PawnIO(_setup)?\.(sys|exe|msi)|WinRing0\w*\.sys') { $found += 'a driver file in RigWatch.exe' }
+    # Proof that the search can see inside: this text is in the app, so not finding it means the exe can't be checked.
+    if (-not $latin.GetString([IO.File]::ReadAllBytes((Join-Path $check 'RigWatch.exe'))).Contains($latin.GetString([Text.Encoding]::Unicode.GetBytes('RigWatch could not start')))) {
+        $found += "text that can't be searched, because RigWatch.exe is compressed"
+    }
     if ($found) { throw "Not releasing. Found:`n  $($found -join "`n  ")" }
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $check 'RigWatch.exe') -Destination $OutDir -Force
     Write-Host "Clean: searched for $($private.Keys -join ', '), other webhooks and drivers." -ForegroundColor Green
 }
 finally {
     Remove-Item -LiteralPath $check -Recurse -Force -ErrorAction SilentlyContinue
 }
-
-dotnet publish $project -p:PublishProfile=SingleFile -o $OutDir --nologo -v q
-if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 Write-Host "Built $(Join-Path $OutDir 'RigWatch.exe')"
