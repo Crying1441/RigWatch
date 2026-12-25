@@ -8,6 +8,8 @@ A Windows hardware monitor for people who run LLMs on their own PC. It shows wha
 
 **Readings against the real maximum.** VRAM, RAM and GPU power are shown as "9.9 / 16 GB", with a bar, so a recent peak is never mistaken for the size of your card.
 
+**One card for each question.** Customize lists only cards your PC can fill, grouped and explained, with no second card for a number another card already shows. More detailed readings, such as memory clock or P-core load, are in History and can still have alerts.
+
 **Token speed without a proxy.** RigWatch reads tokens per second and token counts from the logs and local status pages that LM Studio, Unsloth, Strata, Basalt and llama.cpp already have. You don't have to change where your chat app connects.
 
 **Knows which app is working.** LM Studio, Unsloth and Jan all run the same engine program, so RigWatch looks at where an engine is installed and what started it. Every session is filed under the right app, and moving from one app to another starts a new session.

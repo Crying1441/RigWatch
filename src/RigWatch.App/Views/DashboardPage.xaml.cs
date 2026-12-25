@@ -72,7 +72,12 @@ public partial class DashboardPage : UserControl
         }
     }
 
-    private void OnCustomize(object sender, RoutedEventArgs e) => CustomizePopup.IsOpen = true;
+    private void OnCustomize(object sender, RoutedEventArgs e)
+    {
+        // Tall enough for the whole list, except on small screens.
+        CardListScroller.MaxHeight = Math.Min(700, SystemParameters.WorkArea.Height * 0.6);
+        CustomizePopup.IsOpen = true;
+    }
 
     private void OnCardChoiceClick(object sender, RoutedEventArgs e)
     {

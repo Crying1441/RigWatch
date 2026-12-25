@@ -22,8 +22,8 @@ public sealed class SavedView
 /// <summary>The small always-on-top window with the main readings.</summary>
 public sealed class OverlaySettings
 {
-    /// <summary>Not a sensor: the speed of the last reply.</summary>
-    public const string TokenSpeed = "llm.speed";
+    /// <summary>The overlay keeps showing the last reply's speed after the session is over.</summary>
+    public const string TokenSpeed = SensorKeys.LlmSpeed;
 
     /// <summary>What the overlay can show, in the order it is shown.</summary>
     public static readonly string[] Choices =
@@ -148,6 +148,7 @@ public sealed class AppSettings
 
         foreach (var def in AlertRule.Defaults().Where(d => AlertRules.All(r => r.Id != d.Id)))
             AlertRules.Add(def);
+        CardCatalog.Retire(DashboardCards);
         foreach (var card in DefaultCards().Where(d => DashboardCards.All(c => c.Key != d.Key)))
             DashboardCards.Add(card);
     }
@@ -156,7 +157,7 @@ public sealed class AppSettings
     {
         SensorKeys.GpuTempCore, SensorKeys.GpuTempHotspot, SensorKeys.GpuTempMemory, SensorKeys.GpuPower,
         SensorKeys.GpuVramUsed, SensorKeys.GpuLoadCore, SensorKeys.GpuFanPct, SensorKeys.CpuLoadTotal,
-        SensorKeys.RamUsed, SensorKeys.CpuTempPackage,
+        SensorKeys.RamUsed, SensorKeys.CpuTempPackage, SensorKeys.LlmSpeed,
     }.Select(k => new DashboardCard { Key = k }).ToList();
 
     public static List<SavedView> DefaultViews() => new()

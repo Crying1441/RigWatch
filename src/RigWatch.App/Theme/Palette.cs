@@ -66,6 +66,7 @@ public static class Palette
         [SensorKeys.GpuVramShared] = Hex("#FDBA74"),
         [SensorKeys.GpuVramSpill] = Hex("#F87171"),
         [SensorKeys.GpuLoadLlm] = Hex("#C4B5FD"),
+        [SensorKeys.LlmSpeed] = Hex("#FDBA74"),
         [SensorKeys.GpuLoadCore] = Hex("#60A5FA"),
         [SensorKeys.GpuLoadMemCtrl] = Hex("#93C5FD"),
         [SensorKeys.GpuFanPct] = Hex("#2DD4BF"),

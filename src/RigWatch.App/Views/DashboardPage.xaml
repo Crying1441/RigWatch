@@ -23,18 +23,37 @@
                 </Border>
                 <ui:Button x:Name="CustomizeButton" Content="Customize" Icon="{ui:SymbolIcon Grid20}" Click="OnCustomize" />
                 <Popup x:Name="CustomizePopup" PlacementTarget="{Binding ElementName=CustomizeButton}" Placement="Bottom"
-                       StaysOpen="False" AllowsTransparency="True" VerticalOffset="6" HorizontalOffset="-180">
+                       StaysOpen="False" AllowsTransparency="True" VerticalOffset="6" HorizontalOffset="-250">
                     <Border Background="#1B1F27" BorderBrush="{StaticResource RwBorderBrush}" BorderThickness="1"
-                            CornerRadius="10" Padding="14" Width="300">
+                            CornerRadius="10" Padding="14" Width="370">
                         <StackPanel>
                             <TextBlock Text="Dashboard cards" Style="{StaticResource RwSectionTitle}" />
-                            <TextBlock Text="Drag cards on the dashboard to reorder them." Style="{StaticResource RwMuted}" Margin="0,0,0,8" />
-                            <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding CardChoices}">
+                            <TextBlock Text="Drag cards on the dashboard to reorder them." Style="{StaticResource RwMuted}" Margin="0,0,0,2" />
+                            <TextBlock Text="More detailed readings are in History." Style="{StaticResource RwMuted}" Margin="0,0,0,4" />
+                            <ScrollViewer x:Name="CardListScroller" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding CardGroups}" Focusable="False" Margin="0,0,12,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsVisible}" Margin="0,2"
-                                                      Click="OnCardChoiceClick" />
+                                            <StackPanel Margin="0,8,0,0">
+                                                <TextBlock Text="{Binding Name}" Style="{StaticResource RwMuted}" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <ItemsControl ItemsSource="{Binding Cards}" Focusable="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <CheckBox IsChecked="{Binding IsVisible}" Margin="0,1" MinHeight="0" Padding="6,5"
+                                                                      AutomationProperties.Name="{Binding Name}" Click="OnCardChoiceClick">
+                                                                <StackPanel>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding Name}" />
+                                                                        <TextBlock Text="{Binding Unit}" Margin="6,0,0,0" Foreground="{StaticResource RwTextMutedBrush}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding Why}" Style="{StaticResource RwMuted}" FontSize="11.5" TextWrapping="Wrap"
+                                                                               Visibility="{Binding HasWhy, Converter={StaticResource BoolToVis}}" />
+                                                                </StackPanel>
+                                                            </CheckBox>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

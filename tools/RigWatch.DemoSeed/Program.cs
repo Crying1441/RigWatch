@@ -25,6 +25,7 @@ var sensors = new[]
     new SensorInfo(SensorKeys.CpuLoadTotal, "CPU load", "%", "CPU", SensorCategory.Load),
     new SensorInfo(SensorKeys.RamPct, "RAM used", "%", "Memory", SensorCategory.Memory),
     new SensorInfo(SensorKeys.GpuVramLlm, "VRAM held by LLMs", "GB", gpu, SensorCategory.Memory),
+    new SensorInfo(SensorKeys.LlmSpeed, "Token speed", "tok/s", "LLM", SensorCategory.Info),
 };
 var apps = new[] { "LM Studio", "LM Studio", "Unsloth", "Strata", "Basalt", "Ollama" };
 var programs = new[] { "chrome", "blender", "explorer", "obs64" };
@@ -126,6 +127,7 @@ for (var t = start; t <= now; t += step)
     Add(SensorKeys.CpuLoadTotal, Math.Clamp(cpu, 0, 100));
     Add(SensorKeys.RamPct, ram);
     Add(SensorKeys.GpuVramLlm, held);
+    if (inSession && warm > 0.3 && session.App != "Ollama") Add(SensorKeys.LlmSpeed, models[session.Model].Speed * (0.85 + 0.1 * Math.Sin(t / 400_000.0)));
     // As in the real thing: programs are only known by name since a while ago, and only while they hold something.
     if (t >= now - 20L * 86_400_000)
     {

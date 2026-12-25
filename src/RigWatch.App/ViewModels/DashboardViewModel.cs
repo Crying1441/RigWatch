@@ -7,22 +7,29 @@ namespace RigWatch.App.ViewModels;
 
 public sealed partial class CardToggle : ObservableObject
 {
-    public CardToggle(string key, string name, bool visible)
+    public CardToggle(string key, string name, string unit, string? why, bool visible)
     {
         Key = key;
         Name = name;
+        Unit = unit;
+        Why = why;
         _isVisible = visible;
     }
 
     public string Key { get; }
     public string Name { get; }
+    public string Unit { get; }
+    public string? Why { get; }
+    public bool HasWhy => Why != null;
     [ObservableProperty] private bool _isVisible;
 }
+
+public sealed record CardGroup(string Name, IReadOnlyList<CardToggle> Cards);
 
 public sealed partial class DashboardViewModel : ObservableObject
 {
     public ObservableCollection<CardViewModel> Cards { get; } = new();
-    public ObservableCollection<CardToggle> CardChoices { get; } = new();
+    public ObservableCollection<CardGroup> CardGroups { get; } = new();
 
     /// <summary>A session is running or a model is loaded, so the LLM strip has something to say.</summary>
     [ObservableProperty] private bool _sessionActive;
@@ -37,26 +44,31 @@ public sealed partial class DashboardViewModel : ObservableObject
         var services = AppServices.Current;
         var expanded = Cards.Where(c => c.IsExpanded).Select(c => c.Key).ToHashSet();
         Cards.Clear();
-        foreach (var card in services.Settings.DashboardCards.Where(c => c.Visible))
+        var offered = CardCatalog.Offer(services.Monitor.Sensors.Values.ToList(), services.Settings.ReadTokenSpeed);
+        var keys = offered.Select(o => o.Key).ToHashSet();
+        foreach (var card in services.Settings.DashboardCards.Where(c => c.Visible && keys.Contains(c.Key)))
         {
-            // Opt-in CPU cards are skipped until those sensors have reported at least once.
+            // Token speed is offered before the first reply has given it a value.
             if (services.Monitor.Sensor(card.Key) == null)
                 continue;
             Cards.Add(new CardViewModel(card.Key) { IsExpanded = expanded.Contains(card.Key) });
         }
 
-        CardChoices.Clear();
-        var listed = new HashSet<string>();
-        foreach (var card in services.Settings.DashboardCards)
+        var visible = services.Settings.DashboardCards.Where(c => c.Visible).Select(c => c.Key).ToHashSet();
+        var toggles = CardGroups.SelectMany(g => g.Cards).ToList();
+        if (toggles.Select(t => t.Key).SequenceEqual(offered.Select(o => o.Key)))
         {
-            listed.Add(card.Key);
-            CardChoices.Add(new CardToggle(card.Key, services.DisplayName(card.Key), card.Visible));
+            // Same list as before: only the ticks can have changed, and the open menu keeps its place.
+            foreach (var t in toggles)
+                t.IsVisible = visible.Contains(t.Key);
         }
-        foreach (var sensor in services.Monitor.Sensors.Values
-                     .Where(s => !SensorKeys.IsInternal(s.Key) && s.Category is not (SensorCategory.Flag or SensorCategory.Info) && !listed.Contains(s.Key))
-                     .OrderBy(s => s.Key))
+        else
         {
-            CardChoices.Add(new CardToggle(sensor.Key, sensor.Name, false));
+            CardGroups.Clear();
+            foreach (var group in offered.GroupBy(o => o.Group))
+                CardGroups.Add(new CardGroup(group.Key, group.Select(o => services.Monitor.Sensor(o.Key) is { } s
+                    ? new CardToggle(o.Key, s.Name, s.Unit, o.Why, visible.Contains(o.Key))
+                    : new CardToggle(o.Key, "Token speed", "tok/s", o.Why, visible.Contains(o.Key))).ToList()));
         }
 
         var cpu = services.Monitor.CpuSensorsActive ? "CPU and board sensors on" : "CPU temperature sensors off";

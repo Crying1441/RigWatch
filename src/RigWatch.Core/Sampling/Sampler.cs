@@ -111,6 +111,7 @@ public sealed class Sampler : IDisposable
     {
         new SensorInfo(SensorKeys.GpuTempDelta, "GPU hotspot minus core", "°C", gpuName, SensorCategory.Temperature),
         new SensorInfo(SensorKeys.LlmIdleMinutes, "Loaded model idle", "min", "LLM", SensorCategory.Info),
+        new SensorInfo(SensorKeys.LlmSpeed, "Token speed", "tok/s", "LLM", SensorCategory.Info),
     };
 
     public void Stop()

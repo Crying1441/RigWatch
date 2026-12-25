@@ -48,6 +48,9 @@ public static class SensorKeys
 
     /// <summary>Minutes since a model that is still loaded last did any work.</summary>
     public const string LlmIdleMinutes = "llm.idle.minutes";
+
+    /// <summary>Tokens per second of the latest reply, for as long as a session lasts after one.</summary>
+    public const string LlmSpeed = "llm.speed";
     public const string GpuThrottleMask = "gpu0.throttle.mask";
     public const string GpuThrottleThermal = "gpu0.throttle.thermal";
     public const string GpuThrottlePower = "gpu0.throttle.power";

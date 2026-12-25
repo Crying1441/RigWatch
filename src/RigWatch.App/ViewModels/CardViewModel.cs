@@ -53,7 +53,8 @@ public sealed partial class CardViewModel : ObservableObject
         Unit = info?.Unit ?? "";
 
         var ring = services.Monitor.Ring;
-        var latest = ring.Latest(Key);
+        // The last speed stays on the card after the chat is over.
+        var latest = ring.Latest(Key) ?? (Key == SensorKeys.LlmSpeed ? services.Monitor.LastReply?.TokensPerSecond : null);
         IsAvailable = latest != null;
         ValueText = AppServices.Format(latest, Unit);
         UpdateCapacity(latest, services.Monitor.Capacity(Key));
@@ -62,6 +63,8 @@ public sealed partial class CardViewModel : ObservableObject
         var from = now - SparkMinutes * 60_000L;
         var (times, values) = ring.Snapshot(Key, from, now);
         UpdateSpark(times, values, from, now);
+        if (Key == SensorKeys.LlmSpeed && RangeText.Length == 0)
+            RangeText = services.Monitor.LastReply is { } reply ? $"Last reply {TimeUtil.ToLocal(reply.TimestampMs):t}" : "Waiting for the next reply";
 
         var level = levels != null && levels.TryGetValue(Key, out var l) ? l : (Severity?)null;
         HasStatus = level is Severity.Warning or Severity.Critical;
@@ -104,7 +107,7 @@ public sealed partial class CardViewModel : ObservableObject
         RangeText = $"Last {SparkMinutes} min: {AppServices.Format(lo, Unit)} – {AppServices.Format(hi, Unit)} {Unit}".TrimEnd();
 
         // Keep a sensible minimum vertical range so flat signals don't look noisy.
-        var minRange = Unit switch { "°C" => 6, "%" => 10, "W" => 20, "GB" => 1, _ => 1e-6 };
+        var minRange = Unit switch { "°C" => 6, "%" => 10, "W" => 20, "GB" => 1, "tok/s" => 10, "MHz" => 100, _ => 1e-6 };
         var mid = (lo + hi) / 2;
         var range = Math.Max(hi - lo, minRange);
         lo = mid - range / 2;

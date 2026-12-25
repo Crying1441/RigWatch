@@ -187,6 +187,9 @@ public sealed class MonitorService : IDisposable
         Runtimes.Update(nowMs, _processWatcher, llmVram, working, s.LmStudioUrl, s.OllamaUrl, s.ReadTokenSpeed);
         if (_idleClock.Update(nowMs, llmVram >= GpuProcessSource.EngineMinGb, working) is { } idle)
             values[SensorKeys.LlmIdleMinutes] = idle;
+        // Held between replies so that a chat makes one line in a graph, and dropped when the session is over.
+        if (_lastReply is { } reply && nowMs - Interlocked.Read(ref _lastReplyMs) < Sessions.IdleEndSeconds * 1000L)
+            values[SensorKeys.LlmSpeed] = reply.TokensPerSecond;
     }
 
     private void OnReplyFinished(GenerationStat reply)
