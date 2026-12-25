@@ -194,6 +194,7 @@ public partial class App : Application
 
     private async Task CaptureAsync(string dir)
     {
+        void Settings(Action<Views.SettingsPage> show) => show(_window!.CapturePage<Views.SettingsPage>());
         Directory.CreateDirectory(dir);
         var now = TimeUtil.NowMs();
         var steps = new (string Name, Action Go)[]
@@ -220,9 +221,12 @@ public partial class App : Application
             }),
             ("events", () => _window!.Navigate("events")),
             ("settings", () => _window!.Navigate("settings")),
-            ("settings-alerts", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(330)),
-            ("settings-llm", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(1330)),
-            ("settings-overlay", () => _window!.CapturePage<Views.SettingsPage>().Scroller.ScrollToVerticalOffset(980)),
+            ("settings-alerts", () => Settings(p => p.ShowCard(p.AlertsCard, p.RulesTab))),
+            ("settings-phone", () => Settings(p => p.ShowCard(p.AlertsCard, p.PhoneTab))),
+            ("settings-discord", () => Settings(p => p.ShowCard(p.AlertsCard, p.DiscordTab))),
+            ("settings-overlay", () => Settings(p => p.ShowCard(p.OverlayCard))),
+            ("settings-llm", () => Settings(p => p.ShowCard(p.LlmCard))),
+            ("settings-power", () => Settings(p => p.ShowCard(p.PowerCard))),
         };
         try
         {

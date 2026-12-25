@@ -24,8 +24,9 @@ public sealed record LoadedModel(string Runtime, string Id, string InstanceId, s
     }
 }
 
-/// <summary>A downloaded model.</summary>
-public sealed record LibraryModel(string Runtime, string Id, string Name, string? Quant, string? Params, double FileGb, long? MaxContext);
+/// <summary>A downloaded model. <c>File</c> is its file or folder on this PC, when the app says where that is.</summary>
+public sealed record LibraryModel(string Runtime, string Id, string Name, string? Quant, string? Params, double FileGb, long? MaxContext,
+    string? File = null);
 
 /// <summary>What one finished reply reported about itself. Never contains prompt or reply text.</summary>
 public sealed record GenerationStat(long TimestampMs, string Runtime, string ModelId, int PromptTokens, int OutputTokens,

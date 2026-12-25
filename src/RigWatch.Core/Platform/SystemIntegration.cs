@@ -33,6 +33,16 @@ public static class SystemIntegration
         }
     }
 
+    /// <summary>Opens File Explorer with this file or folder selected. Returns false if it doesn't exist any more.</summary>
+    public static bool ShowInExplorer(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (!Path.Exists(path))
+            return false;
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
+        return true;
+    }
+
     public static bool IsPawnIoInstalled()
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO");

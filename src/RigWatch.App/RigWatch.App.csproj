@@ -26,7 +26,7 @@
     <NoWarn>$(NoWarn);NU1701;WFAC010</NoWarn>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ApplicationIcon>Assets\RigWatch.ico</ApplicationIcon>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <Product>RigWatch</Product>
     <Description>Hardware monitor for people who run local LLMs</Description>
     <Copyright>Crying1441</Copyright>

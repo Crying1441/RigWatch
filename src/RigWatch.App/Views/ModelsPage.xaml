@@ -118,12 +118,19 @@
                 </DockPanel>
                 <Grid>
                     <DataGrid x:Name="Library" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="None"
-                              Background="Transparent" BorderThickness="0" CanUserAddRows="False" SelectionMode="Single">
+                              Background="Transparent" BorderThickness="0" CanUserAddRows="False" SelectionMode="Single"
+                              ContextMenuOpening="OnLibraryMenuOpening">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem x:Name="ShowFileItem" Header="Show in File Explorer" Click="OnShowFile" />
+                                <MenuItem x:Name="CopyPathItem" Header="Copy file path" Click="OnCopyPath" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Model" Binding="{Binding Name}" Width="2*" MinWidth="200" />
-                            <DataGridTextColumn Header="Quant" Binding="{Binding Quant}" Width="110" />
+                            <DataGridTextColumn Header="Quant" Binding="{Binding Quant}" Width="95" />
                             <DataGridTextColumn Header="File size" Binding="{Binding FileText}" SortMemberPath="FileGb" Width="95" />
-                            <DataGridTextColumn Header="VRAM needed" Binding="{Binding NeedText}" SortMemberPath="NeedGb" Width="160" />
+                            <DataGridTextColumn Header="VRAM needed" Binding="{Binding NeedText}" SortMemberPath="NeedGb" Width="135" />
                             <DataGridTemplateColumn Header="Verdict" SortMemberPath="Order" Width="2*" MinWidth="200">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -132,7 +139,15 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Speed here" Binding="{Binding SpeedText}" SortMemberPath="Speed" Width="110" />
+                            <DataGridTextColumn Header="Speed here" Binding="{Binding SpeedText}" SortMemberPath="Speed" Width="100" />
+                            <DataGridTemplateColumn Header="Location" SortMemberPath="File" Width="150">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Location}" Foreground="{StaticResource RwTextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding LocationTip}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                     <TextBlock x:Name="LibraryEmpty" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using RigWatch.App.Theme;
 using RigWatch.Core.Model;
+using RigWatch.Core.Platform;
 using RigWatch.Core.Sensors;
 using RigWatch.Core.Sessions;
 
@@ -13,8 +14,11 @@ public sealed record LoadedRow(string Name, string Setup, string Usage, string S
 public sealed record ProgramRow(string Name, Brush Dot, string Load, string Vram);
 
 public sealed record LibraryRow(string Name, string Quant, double FileGb, double NeedGb, string NeedText, int Order, string VerdictText,
-    Brush VerdictBrush, double Speed)
+    Brush VerdictBrush, double Speed, string Key, string? File)
 {
+    /// <summary>The drive and first folder; the tooltip has the rest.</summary>
+    public string Location => File == null ? "—" : string.Join('\\', File.Split('\\').Take(2)) + (File.Count(c => c == '\\') > 1 ? "\\…" : "");
+    public string LocationTip => File ?? "The app that has this model doesn't say where its file is.";
     public string FileText => FileGb > 0 ? $"{FileGb:0.0} GB" : "—";
     public string SpeedText => Speed > 0 ? $"{Speed:0.#} tok/s" : "—";
 }
@@ -23,6 +27,7 @@ public partial class ModelsPage : UserControl
 {
     private const int MaxPrograms = 12;
     private double _libraryBasisGb = double.NaN;
+    private string? _menuFile;
 
     public ModelsPage()
     {
@@ -130,10 +135,11 @@ public partial class ModelsPage : UserControl
         var loaded = state.Loaded.Select(m => (m.Runtime, m.Id)).ToHashSet();
 
         FitBasis.Text = state.Library.Count == 0 ? ""
-            : $"Compared with {availableGb:0.0} GB: free VRAM plus what the loaded model would give back.";
+            : $"Compared with {availableGb:0.0} GB: free VRAM plus what the loaded model would give back. Right-click a model to find its file.";
         // Replacing the rows drops the user's chosen sort, so carry it over.
         var sort = Library.Items.SortDescriptions.ToList();
         var directions = Library.Columns.Select(c => c.SortDirection).ToList();
+        var selected = (Library.SelectedItem as LibraryRow)?.Key;
         Library.ItemsSource = state.Library.Select(m =>
         {
             var footprint = measured.GetValueOrDefault(m.Id);
@@ -143,13 +149,42 @@ public partial class ModelsPage : UserControl
                 ? $"{fit.NeedGb:0.0} GB" + (footprint!.Context > 0 ? $" at {footprint.Context / 1024}k" : " measured")
                 : $"about {fit.NeedGb:0.0} GB";
             return new LibraryRow(m.Name, m.Quant ?? "—", m.FileGb, fit.NeedGb, need, (int)verdict, Text(verdict, fit), Color(verdict),
-                speeds.GetValueOrDefault(m.Id)?.TokensPerSecond ?? 0);
+                speeds.GetValueOrDefault(m.Id)?.TokensPerSecond ?? 0, $"{m.Runtime}|{m.Id}", m.File);
         }).OrderBy(r => r.Order).ThenBy(r => r.NeedGb).ToList();
         foreach (var description in sort)
             Library.Items.SortDescriptions.Add(description);
         for (var i = 0; i < directions.Count; i++)
             Library.Columns[i].SortDirection = directions[i];
+        Library.SelectedItem = Library.Items.Cast<LibraryRow>().FirstOrDefault(r => r.Key == selected);
         LibraryEmpty.Visibility = state.Library.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Picks the row under the mouse first, because a right-click doesn't select it.</summary>
+    private void OnLibraryMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        for (var at = e.OriginalSource as DependencyObject; at != null; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at))
+        {
+            if (at is not DataGridRow { Item: LibraryRow row })
+                continue;
+            Library.SelectedItem = row;
+            break;
+        }
+        // The rows are replaced while the menu is open, so remember the path instead of the row.
+        _menuFile = (Library.SelectedItem as LibraryRow)?.File;
+        ShowFileItem.IsEnabled = CopyPathItem.IsEnabled = _menuFile != null;
+        e.Handled = Library.SelectedItem == null;
+    }
+
+    private void OnShowFile(object sender, RoutedEventArgs e)
+    {
+        if (_menuFile != null && !SystemIntegration.ShowInExplorer(_menuFile))
+            MessageBox.Show($"This is no longer there:\n\n{_menuFile}\n\nPress Refresh to update the list.", "RigWatch", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void OnCopyPath(object sender, RoutedEventArgs e)
+    {
+        if (_menuFile != null)
+            Clipboard.SetText(_menuFile);
     }
 
     private static string Text(FitVerdict verdict, FitResult fit) => verdict switch

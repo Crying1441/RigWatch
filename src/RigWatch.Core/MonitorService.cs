@@ -70,6 +70,8 @@ public sealed class MonitorService : IDisposable
                 _sensors.TryAdd(known.Key, known);
 
         Db.CloseOrphanedSessions();
+        DiscordUpdates = new Notifications.DiscordUpdater(db, Notifier, CollectReport);
+        DiscordUpdates.Configure(_settings.RemoteAlerts.Discord, TimeUtil.NowMs(), starting: true);
 
         Sampler.SampleTaken += OnSample;
         Sampler.SourceFailed += (src, ex) => Raise(new EventRecord(0, TimeUtil.NowMs(), EventKinds.SensorLost, Severity.Warning, null, null, $"{src.Name} stopped reporting: {ex.Message}"));
@@ -104,6 +106,9 @@ public sealed class MonitorService : IDisposable
     public SensorCapacity? Capacity(string key) => Latest is { } s ? SensorCapacity.For(key, s.Values) : null;
 
     public Notifications.RemoteNotifier Notifier { get; } = new();
+
+    /// <summary>The reports posted to Discord on a schedule.</summary>
+    public Notifications.DiscordUpdater DiscordUpdates { get; }
 
     /// <summary>Raised on the sampler thread after each sample is processed.</summary>
     public event Action<Sample>? SampleProcessed;
@@ -163,6 +168,7 @@ public sealed class MonitorService : IDisposable
         Sampler.PollInterval = TimeSpan.FromSeconds(_settings.PollSeconds);
         Alerts.SetRules(_settings.AlertRules);
         _processWatcher.SetNames(_settings.LlmProcesses);
+        DiscordUpdates.Configure(_settings.RemoteAlerts.Discord, TimeUtil.NowMs());
         lock (_aggregator)
             SafeWrite(_aggregator.SetHistoryInterval(_settings.HistoryIntervalMinutes * 60));
     }
@@ -227,7 +233,30 @@ public sealed class MonitorService : IDisposable
         if (_sessionId != null)
             SessionChanged?.Invoke(Sessions.Current);
 
+        _ = DiscordUpdates.Tick(sample.TimestampMs);
         SampleProcessed?.Invoke(sample);
+    }
+
+    /// <summary>What a scheduled update says about a period. Runs on a background thread.</summary>
+    private Notifications.ReportData CollectReport(long fromMs, long toMs)
+    {
+        Notifications.RangeStats? Range(string key) => Notifications.RangeStats.For(Db, Ring, key, fromMs, toMs);
+        return new Notifications.ReportData
+        {
+            FromMs = fromMs,
+            ToMs = toMs,
+            Now = Latest?.Values ?? new Dictionary<string, double>(),
+            LoadedModels = Runtimes.State.Loaded.Select(m => m.Name).Distinct().ToList(),
+            Core = Range(SensorKeys.GpuTempCore),
+            Memory = Range(SensorKeys.GpuTempMemory),
+            Power = Range(SensorKeys.GpuPower),
+            Vram = Range(SensorKeys.GpuVramUsed),
+            Finished = Db.QuerySessions(fromMs, toMs).Where(s => s.EndMs is { } end && end > fromMs && end <= toMs).Select(s => s.Summary).ToList(),
+            Running = Sessions.Current,
+            Alerts = Db.QueryEvents(fromMs, toMs, Severity.Warning).Where(e => e.TimestampMs > fromMs).ToList(),
+            PricePerKwh = _settings.ElectricityPrice,
+            Currency = _settings.CurrencySymbol,
+        };
     }
 
     private void RegisterNewKeys(Sample sample)

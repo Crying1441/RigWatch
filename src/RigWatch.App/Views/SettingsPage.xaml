@@ -74,112 +74,173 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Alerts -->
-                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                <!-- Alerts: rules on this PC, then what is sent to a phone and to Discord -->
+                <Border x:Name="AlertsCard" Style="{StaticResource RwCard}" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="Alerts" Style="{StaticResource RwSectionTitle}" />
-                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,12"
-                                   Text="An alert fires when a reading stays at or above the threshold for the sustain time. The cooldown stops the same alert from repeating." />
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="60" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="40" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="1" Text="Rule" Style="{StaticResource RwMuted}" />
-                            <TextBlock Grid.Column="2" Text="Threshold" Style="{StaticResource RwMuted}" />
-                            <TextBlock Grid.Column="3" Text="Sustain (s)" Style="{StaticResource RwMuted}" />
-                            <TextBlock Grid.Column="4" Text="Cooldown (s)" Style="{StaticResource RwMuted}" />
-                            <TextBlock Grid.Column="5" Text="Severity" Style="{StaticResource RwMuted}" />
-                        </Grid>
-                        <ItemsControl x:Name="RulesList">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,3">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="60" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="100" />
-                                            <ColumnDefinition Width="100" />
-                                            <ColumnDefinition Width="100" />
-                                            <ColumnDefinition Width="120" />
-                                            <ColumnDefinition Width="40" />
-                                        </Grid.ColumnDefinitions>
-                                        <ui:ToggleSwitch IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource RwTextBrush}" />
-                                            <TextBlock Text="{Binding SensorKey}" Style="{StaticResource RwMuted}" FontSize="11" />
-                                        </StackPanel>
-                                        <TextBox Grid.Column="2" Text="{Binding Threshold, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="3" Text="{Binding SustainSeconds, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="4" Text="{Binding CooldownSeconds, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
-                                        <ComboBox Grid.Column="5" SelectedItem="{Binding Severity}"
-                                                  ItemsSource="{Binding Source={x:Static local:SettingsPage.Severities}}" />
-                                        <Button Grid.Column="6" Style="{StaticResource RwIconButton}" ToolTip="Delete this alert" Click="OnDeleteRule"
-                                                Visibility="{Binding Custom, Converter={StaticResource BoolToVis}}" Margin="4,0,0,0">
-                                            <ui:SymbolIcon Symbol="Delete20" FontSize="16" />
-                                        </Button>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock x:Name="HiddenRulesText" Style="{StaticResource RwMuted}" Margin="0,8,0,0" Visibility="Collapsed" />
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <ComboBox x:Name="NewRuleSensor" Width="280" DisplayMemberPath="Name" SelectedValuePath="Key" />
-                            <ui:Button Content="Add alert" Icon="{ui:SymbolIcon Add20}" Margin="8,0,0,0" Click="OnAddRule" />
-                        </StackPanel>
-                        <CheckBox x:Name="ToastCheck" Content="Show Windows notifications for warning and critical alerts" Margin="0,12,0,0" />
-                    </StackPanel>
-                </Border>
+                        <Border Background="#12151D" CornerRadius="8" Padding="3" HorizontalAlignment="Left" Margin="0,2,0,14">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="RulesTab" GroupName="AlertTabs" Style="{StaticResource RwSegment}" FontSize="13" Padding="16,7"
+                                             Content="Alert rules" IsChecked="True" Checked="OnAlertTab" />
+                                <RadioButton x:Name="PhoneTab" GroupName="AlertTabs" Style="{StaticResource RwSegment}" FontSize="13" Padding="16,7"
+                                             Content="Phone" Checked="OnAlertTab" />
+                                <RadioButton x:Name="DiscordTab" GroupName="AlertTabs" Style="{StaticResource RwSegment}" FontSize="13" Padding="16,7"
+                                             Content="Discord" Checked="OnAlertTab" Margin="0" />
+                            </StackPanel>
+                        </Border>
 
-                <!-- Phone and Discord alerts -->
-                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
-                    <StackPanel>
-                        <DockPanel>
-                            <ui:ToggleSwitch x:Name="RemoteToggle" DockPanel.Dock="Right" />
-                            <TextBlock Text="Phone and Discord alerts" Style="{StaticResource RwSectionTitle}" />
-                        </DockPanel>
-                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,12"
-                                   Text="Get pushed when something goes wrong while you're away from the PC. For your phone, install the free ntfy app, subscribe to a hard-to-guess topic name, and enter the same name here. For Discord, create a webhook in a channel's settings (Integrations, then Webhooks) and paste its URL." />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="180" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="ntfy topic (or full topic URL)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
-                                <ui:TextBox x:Name="NtfyBox" PlaceholderText="e.g. rigwatch-7f3k9q2m" />
+                        <StackPanel x:Name="RulesPanel">
+                            <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,12"
+                                       Text="An alert fires when a reading stays at or above the threshold for the sustain time. The cooldown stops the same alert from repeating." />
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="60" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="40" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="1" Text="Rule" Style="{StaticResource RwMuted}" />
+                                <TextBlock Grid.Column="2" Text="Threshold" Style="{StaticResource RwMuted}" />
+                                <TextBlock Grid.Column="3" Text="Sustain (s)" Style="{StaticResource RwMuted}" />
+                                <TextBlock Grid.Column="4" Text="Cooldown (s)" Style="{StaticResource RwMuted}" />
+                                <TextBlock Grid.Column="5" Text="Severity" Style="{StaticResource RwMuted}" />
+                            </Grid>
+                            <ItemsControl x:Name="RulesList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="100" />
+                                                <ColumnDefinition Width="100" />
+                                                <ColumnDefinition Width="100" />
+                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="40" />
+                                            </Grid.ColumnDefinitions>
+                                            <ui:ToggleSwitch IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource RwTextBrush}" />
+                                                <TextBlock Text="{Binding SensorKey}" Style="{StaticResource RwMuted}" FontSize="11" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="2" Text="{Binding Threshold, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
+                                            <TextBox Grid.Column="3" Text="{Binding SustainSeconds, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
+                                            <TextBox Grid.Column="4" Text="{Binding CooldownSeconds, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
+                                            <ComboBox Grid.Column="5" SelectedItem="{Binding Severity}"
+                                                      ItemsSource="{Binding Source={x:Static local:SettingsPage.Severities}}" />
+                                            <Button Grid.Column="6" Style="{StaticResource RwIconButton}" ToolTip="Delete this alert" Click="OnDeleteRule"
+                                                    Visibility="{Binding Custom, Converter={StaticResource BoolToVis}}" Margin="4,0,0,0">
+                                                <ui:SymbolIcon Symbol="Delete20" FontSize="16" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="HiddenRulesText" Style="{StaticResource RwMuted}" Margin="0,8,0,0" Visibility="Collapsed" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <ComboBox x:Name="NewRuleSensor" Width="280" DisplayMemberPath="Name" SelectedValuePath="Key" />
+                                <ui:Button Content="Add alert" Icon="{ui:SymbolIcon Add20}" Margin="8,0,0,0" Click="OnAddRule" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="Discord webhook URL" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
-                                <ui:TextBox x:Name="DiscordBox" PlaceholderText="https://discord.com/api/webhooks/…" />
+                            <CheckBox x:Name="ToastCheck" Content="Show Windows notifications for warning and critical alerts" Margin="0,12,0,0" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="PhonePanel" Visibility="Collapsed">
+                            <DockPanel Margin="0,0,0,10">
+                                <ui:ToggleSwitch x:Name="PhoneToggle" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" />
+                                <TextBlock Style="{StaticResource RwCaption}"
+                                           Text="Sends alerts to your phone through ntfy, a free app. Install it, subscribe to a topic name that is hard to guess, and enter the same name here." />
+                            </DockPanel>
+                            <TextBlock Text="ntfy topic (or full topic URL)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                            <Grid Width="460" HorizontalAlignment="Left">
+                                <ui:PasswordBox x:Name="NtfyBox" MinHeight="34" FontSize="13" VerticalContentAlignment="Center"
+                                                PlaceholderText="e.g. rigwatch-7f3k9q2m" HorizontalAlignment="Stretch" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource RwMuted}" Margin="0,4,0,12"
+                                       Text="Saved on this PC only. Anyone who knows the topic can read your alerts." />
+                            <TextBlock Text="Send" Style="{StaticResource RwCaption}" Margin="0,0,0,2" />
+                            <WrapPanel>
+                                <CheckBox x:Name="PhoneCriticalCheck" Content="Critical alerts" Margin="0,0,24,0" />
+                                <CheckBox x:Name="PhoneWarningCheck" Content="Warnings" Margin="0,0,24,0" />
+                                <CheckBox x:Name="PhoneRecapCheck" Content="A recap when an LLM session ends" />
+                            </WrapPanel>
+                            <CheckBox x:Name="PhonePcNameCheck" Content="Show this PC's name in messages" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <ui:Button x:Name="TestPhoneButton" Content="Send test message" Icon="{ui:SymbolIcon Send20}" Click="OnTestPhone" />
+                                <TextBlock x:Name="PhoneResultText" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="12,0,0,0" />
                             </StackPanel>
-                            <StackPanel Grid.Column="4">
-                                <TextBlock Text="Send alerts that are" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
-                                <ComboBox x:Name="RemoteSeverityCombo">
-                                    <ComboBoxItem Content="Critical only" />
-                                    <ComboBoxItem Content="Warning and above" />
-                                </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel x:Name="DiscordPanel" Visibility="Collapsed">
+                            <DockPanel Margin="0,0,0,10">
+                                <ui:ToggleSwitch x:Name="DiscordToggle" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" />
+                                <TextBlock Style="{StaticResource RwCaption}"
+                                           Text="Posts to a channel on your Discord server. In Discord, open the channel's settings, choose Integrations, then Webhooks, create one and copy its URL." />
+                            </DockPanel>
+                            <TextBlock Text="Webhook URL" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                            <ui:PasswordBox x:Name="DiscordBox" MinHeight="34" FontSize="13" VerticalContentAlignment="Center"
+                                            PlaceholderText="https://discord.com/api/webhooks/…" />
+                            <TextBlock Style="{StaticResource RwMuted}" Margin="0,4,0,12"
+                                       Text="Saved on this PC only. Treat it like a password: anyone who has it can post to your channel." />
+
+                            <TextBlock Text="Send when it happens" Style="{StaticResource RwCaption}" Margin="0,0,0,2" />
+                            <WrapPanel>
+                                <CheckBox x:Name="DiscordCriticalCheck" Content="Critical alerts" Margin="0,0,24,0" />
+                                <CheckBox x:Name="DiscordWarningCheck" Content="Warnings" Margin="0,0,24,0" />
+                                <CheckBox x:Name="DiscordRecapCheck" Content="A recap when an LLM session ends" Margin="0,0,16,0" />
+                                <StackPanel Orientation="Horizontal" IsEnabled="{Binding IsChecked, ElementName=DiscordRecapCheck}">
+                                    <TextBlock Text="Skip sessions under" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ui:TextBox x:Name="RecapMinBox" Width="64" ClearButtonEnabled="False" />
+                                    <TextBlock Text="minutes" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </WrapPanel>
+
+                            <Border Height="1" Background="#262B36" Margin="0,14" />
+                            <DockPanel>
+                                <ui:ToggleSwitch x:Name="UpdatesToggle" DockPanel.Dock="Right" />
+                                <TextBlock Text="Scheduled updates" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource RwCaption}" Margin="0,2,0,10"
+                                       Text="Posts a summary on a schedule, even when nothing is wrong." />
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=UpdatesToggle}">
+                                <WrapPanel Margin="0,0,0,10">
+                                    <TextBlock Text="Every" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ui:TextBox x:Name="EveryHoursBox" Width="64" ClearButtonEnabled="False" />
+                                    <TextBlock Text="hours" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="8,0,14,0" />
+                                    <ui:TextBox x:Name="EveryMinutesBox" Width="64" ClearButtonEnabled="False" />
+                                    <TextBlock Text="minutes" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="8,0,14,0" />
+                                    <ui:TextBox x:Name="EverySecondsBox" Width="64" ClearButtonEnabled="False" />
+                                    <TextBlock Text="seconds" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="8,0,24,0" />
+                                    <StackPanel x:Name="EveryPresets" Orientation="Horizontal" />
+                                </WrapPanel>
+                                <TextBlock Text="Include" Style="{StaticResource RwCaption}" Margin="0,0,0,2" />
+                                <WrapPanel>
+                                    <CheckBox x:Name="UpdateReadingsCheck" Content="Current readings" Margin="0,0,24,0" />
+                                    <CheckBox x:Name="UpdateHighsCheck" Content="Peaks and averages" Margin="0,0,24,0" />
+                                    <CheckBox x:Name="UpdateSessionsCheck" Content="LLM sessions" Margin="0,0,24,0" />
+                                    <CheckBox x:Name="UpdateEnergyCheck" Content="Energy and cost" Margin="0,0,24,0" />
+                                    <CheckBox x:Name="UpdateAlertsCheck" Content="Alerts" />
+                                </WrapPanel>
+                                <CheckBox x:Name="UpdateAfterUseCheck" Margin="0,6,0,0" Content="Skip an update if no model ran since the last one" />
+                                <CheckBox x:Name="UpdateReplaceCheck" Content="Keep updating one message instead of posting new ones (best for short intervals)" />
+                                <TextBlock x:Name="NextUpdateText" Style="{StaticResource RwMuted}" Margin="0,6,0,0" />
                             </StackPanel>
-                        </Grid>
-                        <CheckBox x:Name="SessionSummaryCheck" Margin="0,10,0,0"
-                                  Content="Also send a recap when an LLM session ends (tokens, speed, energy and cost)" />
-                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <ui:Button x:Name="TestRemoteButton" Content="Send test message" Icon="{ui:SymbolIcon Send20}" Click="OnTestRemote" />
-                            <TextBlock x:Name="RemoteResultText" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+
+                            <Border Height="1" Background="#262B36" Margin="0,14" />
+                            <CheckBox x:Name="DiscordPcNameCheck" Content="Show this PC's name in messages" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <ui:Button x:Name="TestDiscordButton" Content="Send test message" Icon="{ui:SymbolIcon Send20}" Click="OnTestDiscord" Margin="0,0,8,0" />
+                                <ui:Button x:Name="UpdateNowButton" Content="Send an update now" Click="OnUpdateNow" />
+                                <TextBlock x:Name="DiscordResultText" Style="{StaticResource RwCaption}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            </WrapPanel>
                         </StackPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- Overlay -->
-                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                <Border x:Name="OverlayCard" Style="{StaticResource RwCard}" Margin="0,0,0,14">
                     <StackPanel>
                         <DockPanel>
                             <ui:ToggleSwitch x:Name="OverlayToggle" DockPanel.Dock="Right" />
@@ -205,7 +266,7 @@
                 </Border>
 
                 <!-- LLM runtimes -->
-                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                <Border x:Name="LlmCard" Style="{StaticResource RwCard}" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="LLM runtimes" Style="{StaticResource RwSectionTitle}" />
                         <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,10"
@@ -216,13 +277,6 @@
                         <TextBlock Style="{StaticResource RwMuted}" Margin="28,0,0,12"
                                    Text="Uses each app's own log or local status page. LM Studio's log also contains the reply text, which RigWatch discards as it reads: it is never saved or sent anywhere. A llama.cpp server you start yourself needs --metrics." />
                         <WrapPanel>
-                            <StackPanel Margin="0,0,24,8">
-                                <TextBlock Text="Electricity price per kWh (0 hides cost)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
-                                <StackPanel Orientation="Horizontal">
-                                    <ui:TextBox x:Name="CurrencyBox" Width="64" Margin="0,0,6,0" ToolTip="Currency symbol" />
-                                    <ui:TextBox x:Name="PriceBox" Width="120" />
-                                </StackPanel>
-                            </StackPanel>
                             <StackPanel Margin="0,0,24,8">
                                 <TextBlock Text="LM Studio address" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
                                 <ui:TextBox x:Name="LmStudioUrlBox" Width="220" />
@@ -235,23 +289,43 @@
                     </StackPanel>
                 </Border>
 
-                <!-- CPU and board sensors -->
-                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                <!-- Electricity -->
+                <Border x:Name="PowerCard" Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Electricity price" Style="{StaticResource RwSectionTitle}" />
+                        <TextBlock x:Name="PriceInfoText" Style="{StaticResource RwCaption}" Margin="0,0,0,10" />
+                        <WrapPanel>
+                            <StackPanel Margin="0,0,24,0">
+                                <TextBlock Text="Where you live" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <ComboBox x:Name="StateCombo" Width="260" SelectionChanged="OnStateChanged" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Price per kWh (0 hides cost)" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:TextBox x:Name="CurrencyBox" Width="64" Margin="0,0,6,0" ToolTip="Currency symbol" ClearButtonEnabled="False" TextChanged="OnPriceEdited" />
+                                    <ui:TextBox x:Name="PriceBox" Width="120" TextChanged="OnPriceEdited" />
+                                </StackPanel>
+                            </StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- CPU and board sensors: optional, and the driver is never installed by RigWatch -->
+                <Border x:Name="CpuCard" Style="{StaticResource RwCard}" Margin="0,0,0,14">
                     <StackPanel>
                         <DockPanel>
                             <ui:ToggleSwitch x:Name="CpuToggle" DockPanel.Dock="Right" />
-                            <TextBlock Text="CPU, motherboard and drive temperatures" Style="{StaticResource RwSectionTitle}" />
+                            <TextBlock Text="CPU, motherboard and drive temperatures (optional)" Style="{StaticResource RwSectionTitle}" />
                         </DockPanel>
                         <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,8"
-                                   Text="These sensors are read through the PawnIO driver and need RigWatch to run as administrator. GPU, VRAM, power, CPU load and RAM work without them." />
+                                   Text="Windows only allows these readings through a driver. RigWatch doesn't include or install one: you would install PawnIO yourself and run RigWatch as administrator. GPU, VRAM, power, CPU load and RAM work without it." />
                         <Border Background="#1E1B12" BorderBrush="#4A3D14" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
-                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource RwWarnBrush}" FontSize="12"
-                                       Text="Anti-cheat note: kernel anti-cheats scan installed drivers even while RigWatch is closed. PawnIO 2.1.0 and later is not blocked by FACEIT, and no current block is known for Vanguard or Easy Anti-Cheat. If a game ever complains, run: winget upgrade namazso.PawnIO, or remove it with: winget uninstall namazso.PawnIO" />
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource RwWarnBrush}" FontSize="12" Text="{x:Static local:SettingsPage.DriverWarning}" />
                         </Border>
                         <TextBlock x:Name="CpuStatusText" Style="{StaticResource RwCaption}" Margin="0,0,0,8" />
                         <StackPanel Orientation="Horizontal">
                             <ui:Button x:Name="ElevateButton" Content="Restart as administrator" Click="OnRestartElevated" Margin="0,0,8,0" />
-                            <ui:Button Content="Copy PawnIO uninstall command" Click="OnCopyUninstall" />
+                            <ui:Button x:Name="PawnIoButton" Click="OnCopyPawnIoCommand" />
                         </StackPanel>
                     </StackPanel>
                 </Border>

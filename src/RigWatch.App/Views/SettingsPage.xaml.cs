@@ -13,10 +13,20 @@ public partial class SettingsPage : UserControl
 {
     public static readonly Severity[] Severities = { Severity.Info, Severity.Warning, Severity.Critical };
     private const string CustomLabel = "Custom…";
+    private const string OwnPrice = "I'll type my own price";
+
+    public static string DriverWarning =>
+        "Anti-cheat warning: some games check which drivers are installed, even while RigWatch is closed. PawnIO shouldn't be a problem, "
+        + "but we haven't tested it with any anti-cheat and can't promise it won't get you flagged. If you play games with anti-cheat, "
+        + "the safe choice is to leave this off and not install the driver. It's your decision.";
 
     private static readonly (string Name, int Percent)[] OverlaySizes = { ("Small", 85), ("Medium", 100), ("Large", 130), ("Extra large", 170) };
 
+    private static readonly (string Label, int Seconds)[] UpdatePresets =
+        { ("15 min", 900), ("1 h", 3600), ("4 h", 4 * 3600), ("12 h", 12 * 3600), ("24 h", 24 * 3600) };
+
     private List<AlertRule> _rules = new();
+    private bool _fillingPrice;
     private (double? Left, double? Top)? _overlayPosition;
 
     public SettingsPage()
@@ -31,7 +41,21 @@ public partial class SettingsPage : UserControl
             OverlayChoices.Children.Add(new CheckBox { Content = OverlayWindow.Label(key), Tag = key, MinWidth = 130 });
         foreach (var (name, _) in OverlaySizes)
             OverlaySize.Items.Add(name);
+        StateCombo.Items.Add(OwnPrice);
+        foreach (var state in ElectricityPrices.All)
+            StateCombo.Items.Add($"{state.Name} (${state.PerKwh:0.000})");
+        foreach (var (label, seconds) in UpdatePresets)
+        {
+            var preset = new Wpf.Ui.Controls.Button { Content = label, Margin = new Thickness(0, 0, 6, 0) };
+            preset.Click += (_, _) => ShowInterval(seconds);
+            EveryPresets.Children.Add(preset);
+        }
         Load();
+        AppServices.Current.Tick += _ =>
+        {
+            if (DiscordPanel.IsVisible)
+                ShowNextUpdate();
+        };
         // The tray icon and the overlay's own menu change these too; saving this page must not undo that.
         AppServices.Current.SettingsChanged += () =>
         {
@@ -60,16 +84,11 @@ public partial class SettingsPage : UserControl
         _rules = s.AlertRules.Select(r => r.Clone()).ToList();
         ShowAvailableRules();
         ToastCheck.IsChecked = s.ToastNotifications;
-        RemoteToggle.IsChecked = s.RemoteAlerts.Enabled;
-        NtfyBox.Text = s.RemoteAlerts.Ntfy;
-        DiscordBox.Text = s.RemoteAlerts.DiscordWebhookUrl;
-        RemoteSeverityCombo.SelectedIndex = s.RemoteAlerts.MinSeverity == Severity.Critical ? 0 : 1;
-        RemoteResultText.Text = "";
-        SessionSummaryCheck.IsChecked = s.RemoteAlerts.SessionSummaries;
+        LoadRemote(s.RemoteAlerts);
         SpeedCheck.IsChecked = s.ReadTokenSpeed;
         LoadOverlay(s.Overlay);
-        CurrencyBox.Text = s.CurrencySymbol;
-        PriceBox.Text = s.ElectricityPrice.ToString("0.####", CultureInfo.CurrentCulture);
+        var state = ElectricityPrices.All.ToList().FindIndex(p => p.Code == s.ElectricityState);
+        FillPrice(state, s.CurrencySymbol, s.ElectricityPrice);
         LmStudioUrlBox.Text = s.LmStudioUrl;
         OllamaUrlBox.Text = s.OllamaUrl;
         ProcessesBox.Text = string.Join(Environment.NewLine, s.LlmProcesses);
@@ -88,7 +107,9 @@ public partial class SettingsPage : UserControl
         DbInfoText.Text = $"Database: {db.FileSizeBytes() / 1024.0 / 1024.0:0.0} MB"
                           + (earliest is { } e ? $"  ·  data since {TimeUtil.ToLocal(e):MMM d, yyyy}" : "");
 
-        var pawn = SystemIntegration.IsPawnIoInstalled() ? "PawnIO is installed" : "PawnIO is not installed (run setup.ps1)";
+        var installed = SystemIntegration.IsPawnIoInstalled();
+        var pawn = installed ? "PawnIO is installed" : "PawnIO is not installed";
+        PawnIoButton.Content = installed ? "Copy the command to remove PawnIO" : "Copy the command to install PawnIO";
         var elevated = SystemIntegration.IsElevated() ? "running as administrator" : "not running as administrator";
         var active = services.Monitor.CpuSensorsActive ? "CPU sensors are active" : "CPU sensors are inactive";
         CpuStatusText.Text = $"{pawn}  ·  {elevated}  ·  {active}";
@@ -162,22 +183,173 @@ public partial class SettingsPage : UserControl
         SavedText.Text = "Press Save to move the overlay back to the top right corner.";
     }
 
-    private RemoteAlertSettings ReadRemoteSettings() => new()
+    // ---------------------------------------------------------------- phone and Discord
+
+    private void OnAlertTab(object sender, RoutedEventArgs e)
     {
-        Enabled = RemoteToggle.IsChecked == true,
-        Ntfy = NtfyBox.Text.Trim(),
-        DiscordWebhookUrl = DiscordBox.Text.Trim(),
-        MinSeverity = RemoteSeverityCombo.SelectedIndex == 1 ? Severity.Warning : Severity.Critical,
-        SessionSummaries = SessionSummaryCheck.IsChecked == true,
+        // The first tab is checked while the page is still being built.
+        if (DiscordPanel == null)
+            return;
+        RulesPanel.Visibility = RulesTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PhonePanel.Visibility = PhoneTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        DiscordPanel.Visibility = DiscordTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        ShowNextUpdate();
+    }
+
+    private void LoadRemote(RemoteAlertSettings s)
+    {
+        PhoneToggle.IsChecked = s.Phone.Enabled;
+        NtfyBox.Password = s.Phone.Topic;
+        PhoneCriticalCheck.IsChecked = s.Phone.Critical;
+        PhoneWarningCheck.IsChecked = s.Phone.Warnings;
+        PhoneRecapCheck.IsChecked = s.Phone.SessionRecaps;
+        PhonePcNameCheck.IsChecked = s.Phone.ShowPcName;
+        PhoneResultText.Text = "";
+
+        DiscordToggle.IsChecked = s.Discord.Enabled;
+        DiscordBox.Password = s.Discord.WebhookUrl;
+        DiscordCriticalCheck.IsChecked = s.Discord.Critical;
+        DiscordWarningCheck.IsChecked = s.Discord.Warnings;
+        DiscordRecapCheck.IsChecked = s.Discord.SessionRecaps;
+        RecapMinBox.Text = s.Discord.RecapMinMinutes.ToString("0.##", CultureInfo.CurrentCulture);
+        DiscordPcNameCheck.IsChecked = s.Discord.ShowPcName;
+        var updates = s.Discord.Updates;
+        UpdatesToggle.IsChecked = updates.Enabled;
+        ShowInterval(updates.EverySeconds);
+        UpdateReadingsCheck.IsChecked = updates.Readings;
+        UpdateHighsCheck.IsChecked = updates.Highs;
+        UpdateSessionsCheck.IsChecked = updates.Sessions;
+        UpdateEnergyCheck.IsChecked = updates.Energy;
+        UpdateAlertsCheck.IsChecked = updates.Alerts;
+        UpdateAfterUseCheck.IsChecked = updates.OnlyAfterUse;
+        UpdateReplaceCheck.IsChecked = updates.ReplaceLast;
+        DiscordResultText.Text = "";
+        ShowNextUpdate();
+    }
+
+    private PhoneAlerts ReadPhone() => new()
+    {
+        Enabled = PhoneToggle.IsChecked == true,
+        Topic = NtfyBox.Password.Trim(),
+        Critical = PhoneCriticalCheck.IsChecked == true,
+        Warnings = PhoneWarningCheck.IsChecked == true,
+        SessionRecaps = PhoneRecapCheck.IsChecked == true,
+        ShowPcName = PhonePcNameCheck.IsChecked == true,
     };
 
-    private async void OnTestRemote(object sender, RoutedEventArgs e)
+    private DiscordAlerts ReadDiscord() => new()
     {
-        TestRemoteButton.IsEnabled = false;
-        RemoteResultText.Text = "Sending…";
-        RemoteResultText.Text = await AppServices.Current.Monitor.Notifier.SendTestAsync(ReadRemoteSettings());
-        TestRemoteButton.IsEnabled = true;
+        Enabled = DiscordToggle.IsChecked == true,
+        WebhookUrl = DiscordBox.Password.Trim(),
+        Critical = DiscordCriticalCheck.IsChecked == true,
+        Warnings = DiscordWarningCheck.IsChecked == true,
+        SessionRecaps = DiscordRecapCheck.IsChecked == true,
+        RecapMinMinutes = ParseNumber(RecapMinBox.Text),
+        ShowPcName = DiscordPcNameCheck.IsChecked == true,
+        Updates = new ScheduledUpdates
+        {
+            Enabled = UpdatesToggle.IsChecked == true,
+            EverySeconds = ScheduledUpdates.Clamp(ParseNumber(EveryHoursBox.Text) * 3600 + ParseNumber(EveryMinutesBox.Text) * 60 + ParseNumber(EverySecondsBox.Text)),
+            Readings = UpdateReadingsCheck.IsChecked == true,
+            Highs = UpdateHighsCheck.IsChecked == true,
+            Sessions = UpdateSessionsCheck.IsChecked == true,
+            Energy = UpdateEnergyCheck.IsChecked == true,
+            Alerts = UpdateAlertsCheck.IsChecked == true,
+            OnlyAfterUse = UpdateAfterUseCheck.IsChecked == true,
+            ReplaceLast = UpdateReplaceCheck.IsChecked == true,
+        },
+    };
+
+    /// <summary>An empty or unreadable box counts as 0.</summary>
+    private static double ParseNumber(string text) =>
+        double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var v) && double.IsFinite(v) ? Math.Max(0, v) : 0;
+
+    private void ShowInterval(int seconds)
+    {
+        EveryHoursBox.Text = (seconds / 3600).ToString(CultureInfo.CurrentCulture);
+        EveryMinutesBox.Text = (seconds / 60 % 60).ToString(CultureInfo.CurrentCulture);
+        EverySecondsBox.Text = (seconds % 60).ToString(CultureInfo.CurrentCulture);
     }
+
+    private void ShowNextUpdate()
+    {
+        var updates = AppServices.Current.Monitor.DiscordUpdates;
+        var parts = new List<string>();
+        if (updates.NextMs is { } next)
+        {
+            var due = TimeUtil.ToLocal(next);
+            parts.Add(due <= DateTime.Now ? "Next update is on its way" : $"Next update at {(due.Date == DateTime.Today ? $"{due:HH:mm:ss}" : $"{due:ddd MMM d, HH:mm}")}");
+        }
+        else if (UpdatesToggle.IsChecked == true)
+        {
+            parts.Add(DiscordToggle.IsChecked == true ? "Starts when you press Save" : "Turn on Discord alerts at the top of this tab as well");
+        }
+        if (updates.Last is { } last)
+            parts.Add($"last one at {TimeUtil.ToLocal(last.AtMs):HH:mm:ss}" + (last.Result.Ok ? "" : $" failed ({last.Result.Text})"));
+        NextUpdateText.Text = $"The shortest interval is {ScheduledUpdates.MinSeconds} seconds."
+                              + (parts.Count > 0 ? "  " + string.Join("  ·  ", parts) : "");
+    }
+
+    private async void OnTestPhone(object sender, RoutedEventArgs e) =>
+        await SendAsync(TestPhoneButton, PhoneResultText, () => AppServices.Current.Monitor.Notifier.SendTestAsync(ReadPhone()));
+
+    private async void OnTestDiscord(object sender, RoutedEventArgs e) =>
+        await SendAsync(TestDiscordButton, DiscordResultText, () => AppServices.Current.Monitor.Notifier.SendTestAsync(ReadDiscord()));
+
+    private async void OnUpdateNow(object sender, RoutedEventArgs e) =>
+        await SendAsync(UpdateNowButton, DiscordResultText, () => AppServices.Current.Monitor.DiscordUpdates.SendNowAsync(ReadDiscord(), TimeUtil.NowMs()));
+
+    private static async Task SendAsync(UIElement button, TextBlock result, Func<Task<string>> send)
+    {
+        button.IsEnabled = false;
+        result.Text = "Sending…";
+        try
+        {
+            result.Text = await send();
+        }
+        catch (Exception ex)
+        {
+            result.Text = $"Could not send: {ex.Message}";
+        }
+        button.IsEnabled = true;
+    }
+
+    // ---------------------------------------------------------------- electricity price
+
+    private void FillPrice(int stateIndex, string currency, double price)
+    {
+        _fillingPrice = true;
+        StateCombo.SelectedIndex = stateIndex + 1;
+        CurrencyBox.Text = currency;
+        PriceBox.Text = price.ToString("0.####", CultureInfo.CurrentCulture);
+        _fillingPrice = false;
+        ShowPriceInfo();
+    }
+
+    private void OnStateChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingPrice)
+            return;
+        if (StateCombo.SelectedIndex > 0)
+            FillPrice(StateCombo.SelectedIndex - 1, "$", ElectricityPrices.All[StateCombo.SelectedIndex - 1].PerKwh);
+        else
+            ShowPriceInfo();
+    }
+
+    /// <summary>Typing a price means it is no longer the state's average.</summary>
+    private void OnPriceEdited(object sender, TextChangedEventArgs e)
+    {
+        if (_fillingPrice || StateCombo.SelectedIndex <= 0)
+            return;
+        _fillingPrice = true;
+        StateCombo.SelectedIndex = 0;
+        _fillingPrice = false;
+        ShowPriceInfo();
+    }
+
+    private void ShowPriceInfo() => PriceInfoText.Text = "Used to work out what your sessions cost. " + (StateCombo.SelectedIndex > 0
+        ? $"This is the average home price for {ElectricityPrices.Period} from the U.S. Energy Information Administration. The list is built in, so your location stays on this PC. Your bill has your exact price."
+        : "The price per kWh is on your electricity bill.");
 
     private void OnIntervalChanged(object sender, SelectionChangedEventArgs e) =>
         CustomIntervalPanel.Visibility = IntervalCombo.SelectedItem as string == CustomLabel ? Visibility.Visible : Visibility.Collapsed;
@@ -235,12 +407,13 @@ public partial class SettingsPage : UserControl
         s.LongRetentionDays = ParseInt(LongDaysBox.Text, old.LongRetentionDays, 1, 36500);
         s.AlertRules = _rules.Select(r => r.Clone()).ToList();
         s.ToastNotifications = ToastCheck.IsChecked == true;
-        s.RemoteAlerts = ReadRemoteSettings();
+        s.RemoteAlerts = new RemoteAlertSettings { Phone = ReadPhone(), Discord = ReadDiscord() };
         s.ReadTokenSpeed = SpeedCheck.IsChecked == true;
         ReadOverlay(s.Overlay);
         s.CurrencySymbol = CurrencyBox.Text;
         if (double.TryParse(PriceBox.Text.Trim(), NumberStyles.Float, CultureInfo.CurrentCulture, out var price))
             s.ElectricityPrice = price;
+        s.ElectricityState = StateCombo.SelectedIndex > 0 ? ElectricityPrices.All[StateCombo.SelectedIndex - 1].Code : "";
         s.LmStudioUrl = ReadUrl(LmStudioUrlBox.Text, old.LmStudioUrl);
         s.OllamaUrl = ReadUrl(OllamaUrlBox.Text, old.OllamaUrl);
         s.LlmProcesses = ProcessesBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
@@ -248,6 +421,8 @@ public partial class SettingsPage : UserControl
         s.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
         s.StartMinimized = StartMinimizedCheck.IsChecked == true;
         s.Normalize();
+        if (s.CpuSensorsEnabled && !old.CpuSensorsEnabled && !await ConfirmDriverAsync())
+            s.CpuSensorsEnabled = false;
 
         try
         {
@@ -273,6 +448,7 @@ public partial class SettingsPage : UserControl
             Title = "Restart RigWatch",
             Content = s.CpuSensorsEnabled
                 ? "CPU and board sensors need RigWatch to restart as administrator. Restart now?"
+                  + (SystemIntegration.IsPawnIoInstalled() ? "" : "\n\nPawnIO isn't installed yet, so there will be no readings until you install it.")
                 : "RigWatch needs to restart to stop reading CPU and board sensors. Restart now?",
             PrimaryButtonText = "Restart",
             CloseButtonText = "Later",
@@ -300,9 +476,31 @@ public partial class SettingsPage : UserControl
 
     private void OnRestartElevated(object sender, RoutedEventArgs e) => ((App)Application.Current).RestartElevated();
 
-    private void OnCopyUninstall(object sender, RoutedEventArgs e)
+    private void OnCopyPawnIoCommand(object sender, RoutedEventArgs e)
     {
-        Clipboard.SetText("winget uninstall namazso.PawnIO");
-        SavedText.Text = "Copied: winget uninstall namazso.PawnIO";
+        var command = SystemIntegration.IsPawnIoInstalled() ? "winget uninstall --id namazso.PawnIO -e" : "winget install --id namazso.PawnIO -e";
+        Clipboard.SetText(command);
+        SavedText.Text = $"Copied: {command}";
+    }
+
+    private static async Task<bool> ConfirmDriverAsync()
+    {
+        var box = new Wpf.Ui.Controls.MessageBox
+        {
+            Title = "Before you turn this on",
+            Content = new TextBlock { Text = DriverWarning, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
+            PrimaryButtonText = "Turn it on",
+            CloseButtonText = "Keep it off",
+        };
+        return await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary;
+    }
+
+    /// <summary>Scrolls to one card, optionally on one of its tabs. Used by the screenshot mode.</summary>
+    internal void ShowCard(FrameworkElement card, RadioButton? tab = null)
+    {
+        if (tab != null)
+            tab.IsChecked = true;
+        UpdateLayout();
+        Scroller.ScrollToVerticalOffset(card.TranslatePoint(new Point(), (UIElement)Scroller.Content).Y);
     }
 }

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text;
 using RigWatch.Core.Model;
 using RigWatch.Core.Settings;
@@ -6,20 +5,33 @@ using RigWatch.Core.Settings;
 namespace RigWatch.Core.Notifications;
 
 /// <summary>
-/// Sends alert events to ntfy (phone push) and/or a Discord webhook. Sends happen in the background and
-/// never block sampling; failures are swallowed because the event is already stored locally.
+/// Sends alerts and session recaps to ntfy (phone push) and/or a Discord webhook, each with its own choices. Sends
+/// happen in the background and never block sampling; failures are swallowed because the event is already stored locally.
 /// </summary>
 public sealed class RemoteNotifier
 {
     private static readonly HashSet<string> AlertKinds = new() { EventKinds.Threshold, EventKinds.Throttle, EventKinds.Trend, EventKinds.SensorLost };
     private static readonly TimeSpan RepeatGap = TimeSpan.FromMinutes(1);
 
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient _http;
+    private readonly DiscordWebhook _discord;
     private readonly Dictionary<string, long> _lastSent = new();
+
+    public RemoteNotifier() : this(new HttpClientHandler())
+    {
+    }
+
+    internal RemoteNotifier(HttpMessageHandler handler)
+    {
+        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        _discord = new DiscordWebhook(_http);
+    }
 
     public void OnEvent(RemoteAlertSettings settings, EventRecord e, Sample? latest, LlmSessionSummary? session)
     {
-        if (!settings.Enabled || e.Severity < settings.MinSeverity || !AlertKinds.Contains(e.Kind) || !HasTarget(settings))
+        var phone = settings.Phone.Wants(e.Severity) && settings.Phone.Topic.Length > 0;
+        var discord = settings.Discord.Wants(e.Severity) && DiscordWebhook.IsValid(settings.Discord.WebhookUrl);
+        if (!AlertKinds.Contains(e.Kind) || !(phone || discord))
             return;
 
         // Rules already have cooldowns; this only stops a burst of related events from spamming the phone.
@@ -31,7 +43,7 @@ public sealed class RemoteNotifier
             _lastSent[key] = e.TimestampMs;
         }
 
-        var title = $"RigWatch {(e.Severity == Severity.Critical ? "critical" : "warning")} on {Environment.MachineName}";
+        var title = $"RigWatch {(e.Severity == Severity.Critical ? "critical alert" : "warning")}";
         var body = new StringBuilder(e.Message);
         if (latest != null)
         {
@@ -47,17 +59,17 @@ public sealed class RemoteNotifier
         if (session != null)
             body.Append('\n').Append($"LLM session: {session.Process}{(session.Model != null ? $" ({session.Model})" : "")}, {session.DurationSeconds / 60:0} min");
 
-        _ = Task.Run(() => SendAsync(settings, title, body.ToString(), e.Severity, DateTimeOffset.FromUnixTimeMilliseconds(e.TimestampMs)));
+        Send(phone ? settings.Phone : null, discord ? settings.Discord : null, title, body.ToString(), e.Severity, e.TimestampMs);
     }
 
-    /// <summary>Sends a recap of a finished LLM session, if the user asked for them.</summary>
+    /// <summary>Sends a recap of a finished LLM session to whoever asked for them.</summary>
     public void OnSessionEnded(RemoteAlertSettings settings, LlmSessionSummary s, double pricePerKwh, string currency)
     {
-        if (!settings.Enabled || !settings.SessionSummaries || !HasTarget(settings))
-            return;
-        var body = DescribeSession(s, pricePerKwh, currency);
-        _ = Task.Run(() => SendAsync(settings, $"LLM session finished on {Environment.MachineName}", body, Severity.Info,
-            DateTimeOffset.FromUnixTimeMilliseconds(s.EndMs)));
+        var phone = settings.Phone is { Enabled: true, SessionRecaps: true, Topic.Length: > 0 };
+        var discord = settings.Discord is { Enabled: true, SessionRecaps: true } d && s.DurationSeconds >= d.RecapMinMinutes * 60
+                      && DiscordWebhook.IsValid(d.WebhookUrl);
+        Send(phone ? settings.Phone : null, discord ? settings.Discord : null, "LLM session finished", DescribeSession(s, pricePerKwh, currency),
+            Severity.Info, s.EndMs);
     }
 
     internal static string DescribeSession(LlmSessionSummary s, double pricePerKwh, string currency)
@@ -72,70 +84,59 @@ public sealed class RemoteNotifier
         return string.Join('\n', lines);
     }
 
-    /// <summary>Sends a test message to every configured target and reports what happened.</summary>
-    public async Task<string> SendTestAsync(RemoteAlertSettings settings)
+    public async Task<string> SendTestAsync(PhoneAlerts phone) => phone.Topic.Length == 0
+        ? "Add an ntfy topic first."
+        : await SendPhoneAsync(phone, "RigWatch test", "If you can read this, RigWatch alerts will reach you here.", Severity.Info);
+
+    public async Task<string> SendTestAsync(DiscordAlerts discord) => Problem(discord)
+        ?? (await SendDiscordAsync(discord, "RigWatch test", "If you can read this, RigWatch alerts will reach you here.", Severity.Info, DateTimeOffset.Now)).Text;
+
+    /// <summary>Posts a scheduled update, or rewrites the message <paramref name="replaceId"/> if it is still there.</summary>
+    public async Task<SendResult> SendUpdateAsync(DiscordAlerts discord, StatusReport report, string? replaceId = null)
     {
-        if (!HasTarget(settings))
-            return "Add an ntfy topic or a Discord webhook URL first.";
-        var results = await SendAsync(settings, $"RigWatch test from {Environment.MachineName}",
-            "If you can read this, RigWatch alerts will reach you here.", Severity.Info, DateTimeOffset.Now);
-        return string.Join("  ·  ", results);
+        if (Problem(discord) is { } problem)
+            return new SendResult(false, problem);
+        var message = new DiscordMessage(Title(discord, report.Title), null, 0x22D3EE, report.When, report.Fields);
+        if (replaceId != null && await _discord.EditAsync(discord.WebhookUrl, replaceId, message) is { Ok: true } edited)
+            return edited with { MessageId = replaceId };
+        return await _discord.PostAsync(discord.WebhookUrl, message, wantId: true);
     }
 
-    private static bool HasTarget(RemoteAlertSettings s) =>
-        !string.IsNullOrWhiteSpace(s.Ntfy) || !string.IsNullOrWhiteSpace(s.DiscordWebhookUrl);
+    /// <summary>Why nothing can be sent to this address, or null when it looks right.</summary>
+    public static string? Problem(DiscordAlerts discord) => discord.WebhookUrl.Length == 0
+        ? "Paste a Discord webhook address first."
+        : DiscordWebhook.IsValid(discord.WebhookUrl) ? null
+        : "That isn't a Discord webhook address. It starts with https://discord.com/api/webhooks/";
 
-    private async Task<List<string>> SendAsync(RemoteAlertSettings s, string title, string body, Severity severity, DateTimeOffset when)
+    private void Send(PhoneAlerts? phone, DiscordAlerts? discord, string title, string body, Severity severity, long whenMs)
     {
-        var results = new List<string>();
-        if (!string.IsNullOrWhiteSpace(s.Ntfy))
-            results.Add(await TryAsync("ntfy", () => SendNtfyAsync(s.Ntfy.Trim(), title, body, severity)));
-        if (!string.IsNullOrWhiteSpace(s.DiscordWebhookUrl))
-            results.Add(await TryAsync("Discord", () => SendDiscordAsync(s.DiscordWebhookUrl.Trim(), title, body, severity, when)));
-        return results;
+        if (phone != null)
+            _ = Task.Run(() => SendPhoneAsync(phone, title, body, severity));
+        if (discord != null)
+            _ = Task.Run(() => SendDiscordAsync(discord, title, body, severity, DateTimeOffset.FromUnixTimeMilliseconds(whenMs)));
     }
 
-    private static async Task<string> TryAsync(string name, Func<Task<HttpResponseMessage>> send)
+    private static string Title(AlertChannel channel, string title) => channel.ShowPcName ? $"{title} on {Environment.MachineName}" : title;
+
+    private Task<SendResult> SendDiscordAsync(DiscordAlerts discord, string title, string body, Severity severity, DateTimeOffset when) =>
+        _discord.PostAsync(discord.WebhookUrl, new DiscordMessage(Title(discord, title), DiscordWebhook.Escape(body),
+            severity switch { Severity.Critical => 0xEF4444, Severity.Warning => 0xF59E0B, _ => 0x22D3EE }, when));
+
+    private async Task<string> SendPhoneAsync(PhoneAlerts phone, string title, string body, Severity severity)
     {
         try
         {
-            using var response = await send();
-            return response.IsSuccessStatusCode ? $"{name}: sent" : $"{name}: HTTP {(int)response.StatusCode}";
+            var url = phone.Topic.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? phone.Topic : $"https://ntfy.sh/{Uri.EscapeDataString(phone.Topic)}";
+            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body, Encoding.UTF8, "text/plain") };
+            request.Headers.Add("Title", Title(phone, title));
+            request.Headers.Add("Priority", severity switch { Severity.Critical => "urgent", Severity.Warning => "high", _ => "default" });
+            request.Headers.Add("Tags", severity switch { Severity.Critical => "rotating_light,thermometer", Severity.Warning => "warning,thermometer", _ => "thermometer" });
+            using var response = await _http.SendAsync(request);
+            return response.IsSuccessStatusCode ? "ntfy: sent" : $"ntfy: HTTP {(int)response.StatusCode}";
         }
         catch (Exception ex)
         {
-            return $"{name}: {ex.Message}";
+            return $"ntfy: {ex.Message}";
         }
-    }
-
-    private Task<HttpResponseMessage> SendNtfyAsync(string target, string title, string body, Severity severity)
-    {
-        var url = target.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? target : $"https://ntfy.sh/{Uri.EscapeDataString(target)}";
-        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(body, Encoding.UTF8, "text/plain") };
-        request.Headers.Add("Title", title);
-        request.Headers.Add("Priority", severity switch { Severity.Critical => "urgent", Severity.Warning => "high", _ => "default" });
-        request.Headers.Add("Tags", severity switch { Severity.Critical => "rotating_light,thermometer", Severity.Warning => "warning,thermometer", _ => "thermometer" });
-        return _http.SendAsync(request);
-    }
-
-    private Task<HttpResponseMessage> SendDiscordAsync(string url, string title, string body, Severity severity, DateTimeOffset when)
-    {
-        var payload = new
-        {
-            username = "RigWatch",
-            // Model names come from files on disk; never let one ping a channel.
-            allowed_mentions = new { parse = Array.Empty<string>() },
-            embeds = new[]
-            {
-                new
-                {
-                    title,
-                    description = body,
-                    color = severity switch { Severity.Critical => 0xEF4444, Severity.Warning => 0xF59E0B, _ => 0x22D3EE },
-                    timestamp = when.ToString("o"),
-                },
-            },
-        };
-        return _http.PostAsJsonAsync(url, payload);
     }
 }

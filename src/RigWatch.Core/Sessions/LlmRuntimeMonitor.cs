@@ -194,7 +194,7 @@ public sealed partial class LlmRuntimeMonitor : IDisposable
             if (LlmModelProbe.FromLmStudioApi(_lmStudioUrl) is { } api)
             {
                 loaded.AddRange(api.Loaded);
-                library.AddRange(api.Library);
+                library.AddRange(ModelFiles.Locate(api.Library));
             }
             else
             {
@@ -202,7 +202,7 @@ public sealed partial class LlmRuntimeMonitor : IDisposable
                 if (fromCli != null)
                     loaded.AddRange(fromCli);
                 if (wantLibrary && LlmModelProbe.LibraryFromLmsCli() is { } files)
-                    library.AddRange(files);
+                    library.AddRange(ModelFiles.Locate(files));
                 else
                     Keep(LlmModelProbe.LmStudio, loadedToo: false);
                 if (fromCli == null)
@@ -216,7 +216,7 @@ public sealed partial class LlmRuntimeMonitor : IDisposable
             {
                 loaded.AddRange(models);
                 if (wantLibrary && LlmModelProbe.LibraryFromOllama(_ollamaUrl) is { } files)
-                    library.AddRange(files);
+                    library.AddRange(ModelFiles.Locate(files));
                 else
                     Keep(LlmModelProbe.Ollama, loadedToo: false);
             }

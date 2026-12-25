@@ -19,21 +19,6 @@ public sealed class SavedView
     public List<string> Keys { get; set; } = new();
 }
 
-/// <summary>Push alerts to a phone (ntfy) and/or a Discord channel.</summary>
-public sealed class RemoteAlertSettings
-{
-    public bool Enabled { get; set; }
-
-    /// <summary>An ntfy topic name (sent via ntfy.sh) or a full topic URL on any ntfy server.</summary>
-    public string Ntfy { get; set; } = "";
-
-    public string DiscordWebhookUrl { get; set; } = "";
-    public Severity MinSeverity { get; set; } = Severity.Critical;
-
-    /// <summary>Also send a recap when an LLM session ends.</summary>
-    public bool SessionSummaries { get; set; }
-}
-
 /// <summary>The small always-on-top window with the main readings.</summary>
 public sealed class OverlaySettings
 {
@@ -110,8 +95,15 @@ public sealed class AppSettings
     /// <summary>Read token speeds from the logs and local servers of LLM apps.</summary>
     public bool ReadTokenSpeed { get; set; } = true;
 
-    /// <summary>Electricity price per kWh; 0 hides costs.</summary>
-    public double ElectricityPrice { get; set; } = 0.17;
+    /// <summary>Electricity price per kWh; 0 hides costs. Follows <see cref="ElectricityState"/> when one is chosen.</summary>
+    public double ElectricityPrice { get; set; } = DefaultPrice;
+
+    /// <summary>A code from <see cref="ElectricityPrices"/>, or empty for a price typed in by hand. Null in files from before 2.2.</summary>
+    public string? ElectricityState { get; set; }
+
+    /// <summary>What every copy started with before there was a list of states.</summary>
+    private const double DefaultPrice = 0.17;
+
     public string CurrencySymbol { get; set; } = "$";
     public RemoteAlertSettings RemoteAlerts { get; set; } = new();
     public OverlaySettings Overlay { get; set; } = new();
@@ -128,6 +120,12 @@ public sealed class AppSettings
         HistoryIntervalMinutes = Math.Clamp(HistoryIntervalMinutes, 1, 24 * 60);
         ElectricityPrice = double.IsFinite(ElectricityPrice) ? Math.Clamp(ElectricityPrice, 0, 1000) : 0;
         CurrencySymbol = string.IsNullOrWhiteSpace(CurrencySymbol) ? "$" : CurrencySymbol.Trim();
+        // Someone who never touched the price gets the current average; a price of their own stays as it is.
+        ElectricityState ??= ElectricityPrice == DefaultPrice && CurrencySymbol == "$" ? ElectricityPrices.Average : "";
+        if (ElectricityPrices.Find(ElectricityState) is { } state)
+            (ElectricityState, ElectricityPrice, CurrencySymbol) = (state.Code, state.PerKwh, "$");
+        else
+            ElectricityState = "";
         LlmProcesses ??= new();
         if (LlmProcessesVersion < 1)
         {
@@ -138,8 +136,7 @@ public sealed class AppSettings
         Overlay ??= new();
         Overlay.Normalize();
         RemoteAlerts ??= new();
-        RemoteAlerts.Ntfy ??= "";
-        RemoteAlerts.DiscordWebhookUrl ??= "";
+        RemoteAlerts.Normalize();
         if (string.IsNullOrWhiteSpace(OllamaUrl)) OllamaUrl = LlmModelProbe.DefaultOllamaUrl;
         if (string.IsNullOrWhiteSpace(LmStudioUrl)) LmStudioUrl = LlmModelProbe.DefaultLmStudioUrl;
         AlertRules ??= AlertRule.Defaults();

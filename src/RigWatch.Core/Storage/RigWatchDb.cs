@@ -116,6 +116,27 @@ public sealed class RigWatchDb
         cmd.ExecuteNonQuery();
     }
 
+    // ---------------------------------------------------------------- small values that outlive a restart
+
+    public long? GetNumber(string key)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT value FROM meta WHERE key=$k;";
+        cmd.Parameters.AddWithValue("$k", key);
+        return long.TryParse(cmd.ExecuteScalar() as string, out var v) ? v : null;
+    }
+
+    public void SetNumber(string key, long value)
+    {
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO meta(key, value) VALUES($k, $v) ON CONFLICT(key) DO UPDATE SET value=excluded.value;";
+        cmd.Parameters.AddWithValue("$k", key);
+        cmd.Parameters.AddWithValue("$v", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
     // ---------------------------------------------------------------- sensors
 
     public void EnsureSensors(IEnumerable<SensorInfo> sensors)
