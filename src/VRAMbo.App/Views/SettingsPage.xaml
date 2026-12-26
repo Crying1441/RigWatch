@@ -278,6 +278,8 @@
                         <CheckBox x:Name="SpeedCheck" Content="Read token speed from LM Studio, Unsloth, Strata, Basalt and llama.cpp" Margin="0,12,0,0" />
                         <TextBlock Style="{StaticResource RwMuted}" Margin="28,0,0,12"
                                    Text="Uses each app's own log or local status page. LM Studio's log also contains the reply text, which VRAMbo discards as it reads: it is never saved or sent anywhere. A llama.cpp server you start yourself needs --metrics." />
+                        <TextBlock x:Name="LmsBlockedText" Style="{StaticResource RwMuted}" Foreground="{DynamicResource RwWarnBrush}" Margin="28,0,0,12" Visibility="Collapsed"
+                                   Text="LM Studio's token speed is unavailable while VRAMbo runs as administrator on this PC: it comes from LM Studio's lms.exe, which VRAMbo can't start here without passing on its admin rights. Loaded models are still read from LM Studio's local server if that is on." />
                         <WrapPanel>
                             <StackPanel Margin="0,0,24,8">
                                 <TextBlock Text="LM Studio address" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />

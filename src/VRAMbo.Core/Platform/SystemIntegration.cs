@@ -39,7 +39,9 @@ public static class SystemIntegration
         path = Path.GetFullPath(path);
         if (!Path.Exists(path))
             return false;
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
+        // The full path: with just a name, Windows would first look for it next to VRAMbo.exe.
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        Process.Start(new ProcessStartInfo(explorer, $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
         return true;
     }
 

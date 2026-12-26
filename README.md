@@ -113,6 +113,8 @@ This builds one self-contained `VRAMbo.exe` in `%LOCALAPPDATA%\Programs\VRAMbo` 
 
 These are optional and off by default, because Windows only allows them through a kernel driver. VRAMbo doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run VRAMbo as administrator.
 
+Even then, VRAMbo doesn't pass its admin rights on to LM Studio's `lms.exe`, because any program could have replaced a file in your own user folder. It starts it with your normal rights. Where Windows doesn't allow that, for example with UAC turned off or when you used another account's password for the admin prompt, VRAMbo doesn't start it at all. LM Studio's token speed is then unavailable and Settings says so; loaded models are still read from LM Studio's local server.
+
 Some games' anti-cheat checks which drivers are installed, even while VRAMbo is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
 
 ## What works with what

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using VRAMbo.Core.Model;
 using VRAMbo.Core.Platform;
 using VRAMbo.Core.Rules;
+using VRAMbo.Core.Sessions;
 using VRAMbo.Core.Settings;
 using VRAMbo.Core.Storage;
 
@@ -116,6 +117,7 @@ public partial class SettingsPage : UserControl
         var active = services.Monitor.CpuSensorsActive ? "CPU sensors are active" : "CPU sensors are inactive";
         CpuStatusText.Text = $"{pawn}  ·  {elevated}  ·  {active}";
         ElevateButton.Visibility = SystemIntegration.IsElevated() ? Visibility.Collapsed : Visibility.Visible;
+        LmsBlockedText.Visibility = LlmModelProbe.CanRunLms ? Visibility.Collapsed : Visibility.Visible;
         PathsText.Text = $"Data: {db.Path}\nSettings: {SettingsStore.DefaultPath}";
         AboutText.Text = $"VRAMbo {typeof(App).Assembly.GetName().Version?.ToString(3)}  ·  free and open source under the MIT license";
     }
