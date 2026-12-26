@@ -34,11 +34,10 @@ public sealed class MonitorService : IDisposable
     private volatile GenerationStat? _lastReply;
     private bool _disposed;
 
-    public MonitorService(AppSettings settings, VRAMboDb db, bool cpuSensorsActive)
+    public MonitorService(AppSettings settings, VRAMboDb db)
     {
         _settings = settings.Clone();
         Db = db;
-        CpuSensorsActive = cpuSensorsActive;
 
         var topology = CpuTopology.Detect();
         Nvml = new NvmlSource();
@@ -51,13 +50,11 @@ public sealed class MonitorService : IDisposable
             : others.FirstOrDefault()?.Adapter;
         GpuName = nvidia.FirstOrDefault() ?? mainGpu?.Name ?? "GPU";
 
-        Lhm = new LhmSource(gpu: true, cpuBoard: false, topology.PerformanceCoreCount, others);
+        Lhm = new LhmSource(others);
         _processWatcher = new LlmProcessWatcher(_settings.LlmProcesses);
         _gpuProcesses = new GpuProcessSource(nvidia.FirstOrDefault() ?? mainGpu?.Name, mainGpu,
             nvidia.Count > 0 ? () => Nvml.ProcessLoad : null, _processWatcher.HarnessOf);
         var sources = new List<ISensorSource> { Nvml, Lhm, _gpuProcesses, new WindowsCounterSource(topology) };
-        if (cpuSensorsActive)
-            sources.Add(new HelperSource());
 #if DEMO
         if (Simulated != null)
             (GpuName, sources) = (Simulated.GpuName, new List<ISensorSource> { Simulated });
@@ -96,7 +93,6 @@ public sealed class MonitorService : IDisposable
     public NvmlSource Nvml { get; }
     public LhmSource Lhm { get; }
     public string GpuName { get; }
-    public bool CpuSensorsActive { get; }
     public Sample? Latest { get; private set; }
 
     /// <summary>Loaded models, downloaded models and reply speeds.</summary>
@@ -142,8 +138,7 @@ public sealed class MonitorService : IDisposable
 
     public void Start()
     {
-        Raise(new EventRecord(0, TimeUtil.NowMs(), EventKinds.AppStart, Severity.Info, null, null,
-            CpuSensorsActive ? "VRAMbo started with CPU and board sensors" : "VRAMbo started"));
+        Raise(new EventRecord(0, TimeUtil.NowMs(), EventKinds.AppStart, Severity.Info, null, null, "VRAMbo started"));
         BackfillRing();
         Sampler.Start();
     }

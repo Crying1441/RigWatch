@@ -21,7 +21,6 @@ public partial class DashboardPage : UserControl
         DataContext = _vm;
         FollowLook();
         _knownSensorCount = AppServices.Current.Monitor.Sensors.Count;
-        CpuNotice.Visibility = AppServices.Current.CpuSensorsUnavailable ? Visibility.Visible : Visibility.Collapsed;
 
         MetricCard.CardMoved += (key, target) => _vm.MoveCard(key, target);
         MetricCard.CardHidden += key => _vm.SetCardVisible(key, false);
@@ -133,11 +132,5 @@ public partial class DashboardPage : UserControl
     {
         if (sender is CheckBox { DataContext: CardToggle toggle })
             _vm.SetCardVisible(toggle.Key, toggle.IsVisible);
-    }
-
-    private async void OnSetUpHelper(object sender, RoutedEventArgs e)
-    {
-        if (await HelperSetup.InstallAsync())
-            ((App)Application.Current).Restart();
     }
 }

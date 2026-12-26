@@ -77,7 +77,6 @@ public sealed class AppSettings
     public int HistoryRetentionDays { get; set; } = 90;
     public int LongRetentionDays { get; set; } = 730;
 
-    public bool CpuSensorsEnabled { get; set; }
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; }
 
@@ -149,6 +148,7 @@ public sealed class AppSettings
         DashboardCards ??= DefaultCards();
         SavedViews ??= DefaultViews();
 
+        AlertRules.RemoveAll(r => SensorKeys.IsDiscontinued(r.SensorKey));
         foreach (var def in AlertRule.Defaults().Where(d => AlertRules.All(r => r.Id != d.Id)))
             AlertRules.Add(def);
         CardCatalog.Retire(DashboardCards);
@@ -160,14 +160,14 @@ public sealed class AppSettings
     {
         SensorKeys.GpuTempCore, SensorKeys.GpuTempHotspot, SensorKeys.GpuTempMemory, SensorKeys.GpuPower,
         SensorKeys.GpuVramUsed, SensorKeys.GpuLoadCore, SensorKeys.GpuFanPct, SensorKeys.CpuLoadTotal,
-        SensorKeys.RamUsed, SensorKeys.CpuTempPackage, SensorKeys.LlmSpeed,
+        SensorKeys.RamUsed, SensorKeys.LlmSpeed,
     }.Select(k => new DashboardCard { Key = k }).ToList();
 
     public static List<SavedView> DefaultViews() => new()
     {
         new() { Name = "GPU thermals", Keys = { SensorKeys.GpuTempCore, SensorKeys.GpuTempHotspot, SensorKeys.GpuTempMemory, SensorKeys.GpuFanPct } },
         new() { Name = "LLM load", Keys = { SensorKeys.GpuTempCore, SensorKeys.GpuLoadCore, SensorKeys.GpuPower, SensorKeys.GpuVramPct } },
-        new() { Name = "CPU and memory", Keys = { SensorKeys.CpuTempPackage, SensorKeys.CpuLoadTotal, SensorKeys.RamPct, SensorKeys.RamCommitPct } },
+        new() { Name = "CPU and memory", Keys = { SensorKeys.CpuLoadTotal, SensorKeys.RamPct, SensorKeys.RamCommitPct } },
     };
 
     public AppSettings Clone() =>

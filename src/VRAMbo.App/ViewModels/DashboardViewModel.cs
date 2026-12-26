@@ -77,8 +77,7 @@ public sealed partial class DashboardViewModel : ObservableObject
                     : new CardToggle(o.Key, "Token speed", "tok/s", o.Why, visible.Contains(o.Key))).ToList()));
         }
 
-        var cpu = services.Monitor.CpuSensorsActive ? "CPU and board sensors on" : "CPU temperature sensors off";
-        Subtitle = $"{services.Monitor.GpuName}  ·  {cpu}  ·  sampling every {services.Settings.PollSeconds} s";
+        Subtitle = $"{services.Monitor.GpuName}  ·  sampling every {services.Settings.PollSeconds} s";
     }
 
     public void Update(Sample sample)

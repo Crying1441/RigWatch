@@ -1,17 +1,15 @@
-using System.Text.RegularExpressions;
 using LibreHardwareMonitor.Hardware;
 using VRAMbo.Core.Model;
 
 namespace VRAMbo.Core.Sensors;
 
 /// <summary>
-/// LibreHardwareMonitor sensors. GPU groups never need a driver. CPU, motherboard and storage groups
-/// go through PawnIO and need admin rights, so only the sensor helper opens those.
+/// LibreHardwareMonitor's graphics card sensors, which need no driver and no admin rights. Its CPU, motherboard and
+/// drive sensors need both, so they are never opened.
 /// </summary>
-public sealed partial class LhmSource : ISensorSource
+public sealed class LhmSource : ISensorSource
 {
     private readonly Computer _computer;
-    private readonly int _pCoreCount;
     private readonly Dictionary<string, SensorInfo> _sensors = new();
     private readonly object _sensorsLock = new();
     private readonly IReadOnlyList<GpuSlot> _gpus;
@@ -19,18 +17,10 @@ public sealed partial class LhmSource : ISensorSource
     private bool _opened;
 
     /// <param name="gpus">Graphics cards to read here because NVIDIA's own library doesn't cover them.</param>
-    public LhmSource(bool gpu, bool cpuBoard, int pCoreCount = 0, IReadOnlyList<GpuSlot>? gpus = null)
+    public LhmSource(IReadOnlyList<GpuSlot> gpus)
     {
-        _gpus = gpus ?? Array.Empty<GpuSlot>();
-        CpuBoardEnabled = cpuBoard;
-        _pCoreCount = pCoreCount;
-        _computer = new Computer
-        {
-            IsGpuEnabled = gpu,
-            IsCpuEnabled = cpuBoard,
-            IsMotherboardEnabled = cpuBoard,
-            IsStorageEnabled = cpuBoard,
-        };
+        _gpus = gpus;
+        _computer = new Computer { IsGpuEnabled = true };
         try
         {
             _computer.Open();
@@ -43,7 +33,6 @@ public sealed partial class LhmSource : ISensorSource
     }
 
     public string Name => "LibreHardwareMonitor";
-    public bool CpuBoardEnabled { get; }
     public string? OpenError { get; }
 
     public IReadOnlyList<SensorInfo> Sensors
@@ -57,12 +46,11 @@ public sealed partial class LhmSource : ISensorSource
             return;
 
         var gpuIndex = 0;
-        var storageIndex = 0;
         foreach (var hw in _computer.Hardware)
         {
             // Refreshing hardware is the slowest part of a sample, so skip what isn't read below (e.g. an integrated GPU).
             var slot = SlotFor(hw);
-            if (slot == null && hw.HardwareType is not (HardwareType.GpuNvidia or HardwareType.Cpu or HardwareType.Motherboard or HardwareType.Storage))
+            if (slot == null && hw.HardwareType is not HardwareType.GpuNvidia)
                 continue;
             hw.Update();
             foreach (var sub in hw.SubHardware)
@@ -75,16 +63,6 @@ public sealed partial class LhmSource : ISensorSource
                     break;
                 case HardwareType.GpuAmd or HardwareType.GpuIntel:
                     ReadGpu(hw, slot!.Prefix, slot, values);
-                    break;
-                case HardwareType.Cpu when CpuBoardEnabled:
-                    ReadCpu(hw, values);
-                    break;
-                case HardwareType.Motherboard when CpuBoardEnabled:
-                    foreach (var sub in hw.SubHardware)
-                        ReadBoard(sub, values);
-                    break;
-                case HardwareType.Storage when CpuBoardEnabled:
-                    ReadStorage(hw, $"storage{storageIndex++}", values);
                     break;
             }
         }
@@ -187,72 +165,6 @@ public sealed partial class LhmSource : ISensorSource
         return result;
     }
 
-    private void ReadCpu(IHardware hw, IDictionary<string, double> values)
-    {
-        var coreTemps = new List<(int Index, string Name, double Value)>();
-        double? coreMax = null;
-        foreach (var s in hw.Sensors)
-        {
-            if (s.Value is not { } raw)
-                continue;
-            double v = raw;
-            var name = s.Name;
-            if (s.SensorType == SensorType.Temperature)
-            {
-                if (name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase))
-                    Emit(values, SensorKeys.CpuTempPackage, "CPU package", "°C", hw.Name, SensorCategory.Temperature, v);
-                else if (name.Equals("Core Max", StringComparison.OrdinalIgnoreCase))
-                    coreMax = v;
-                else if (CoreNumber().Match(name) is { Success: true } m && !name.Contains("Distance", StringComparison.OrdinalIgnoreCase))
-                    coreTemps.Add((int.Parse(m.Groups[1].Value), name, v));
-            }
-            else if (s.SensorType == SensorType.Power && name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase))
-            {
-                Emit(values, SensorKeys.CpuPowerPackage, "CPU package power", "W", hw.Name, SensorCategory.Power, v);
-            }
-            else if (name.Contains("Throttl", StringComparison.OrdinalIgnoreCase))
-            {
-                Emit(values, SensorKeys.CpuThrottle, "CPU throttling", "flag", hw.Name, SensorCategory.Flag, v > 0 ? 1 : 0);
-            }
-        }
-
-        if (coreTemps.Count == 0)
-            return;
-
-        Emit(values, SensorKeys.CpuTempHottest, "CPU hottest core", "°C", hw.Name, SensorCategory.Temperature,
-            coreMax ?? coreTemps.Max(c => c.Value));
-
-        var pCores = coreTemps.Where(c => c.Name.StartsWith("P-Core", StringComparison.OrdinalIgnoreCase)).ToList();
-        var eCores = coreTemps.Where(c => c.Name.StartsWith("E-Core", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (pCores.Count == 0 && eCores.Count == 0 && _pCoreCount > 0 && coreTemps.Count > _pCoreCount)
-        {
-            // Hybrid Intel parts enumerate P-cores first when LHM does not label core types.
-            pCores = coreTemps.Where(c => c.Index <= _pCoreCount).ToList();
-            eCores = coreTemps.Where(c => c.Index > _pCoreCount).ToList();
-        }
-        if (pCores.Count > 0)
-            Emit(values, SensorKeys.CpuTempPCoreAvg, "CPU P-core average", "°C", hw.Name, SensorCategory.Temperature, pCores.Average(c => c.Value));
-        if (eCores.Count > 0)
-            Emit(values, SensorKeys.CpuTempECoreAvg, "CPU E-core average", "°C", hw.Name, SensorCategory.Temperature, eCores.Average(c => c.Value));
-    }
-
-    private void ReadBoard(IHardware sub, IDictionary<string, double> values)
-    {
-        foreach (var s in sub.Sensors)
-        {
-            if (s.SensorType != SensorType.Temperature || s.Value is not { } v || v is <= 0 or > 150)
-                continue;
-            Emit(values, $"board.temp.{Slug(s.Name)}", $"Board {s.Name}", "°C", sub.Name, SensorCategory.Temperature, v);
-        }
-    }
-
-    private void ReadStorage(IHardware hw, string p, IDictionary<string, double> values)
-    {
-        var temp = hw.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Temperature && s.Value is > 0);
-        if (temp != null)
-            Emit(values, $"{p}.temp", $"{hw.Name} temperature", "°C", hw.Name, SensorCategory.Temperature, temp.Value);
-    }
-
     private void Emit(IDictionary<string, double> values, string key, string name, string unit, string hw,
         SensorCategory category, double? value)
     {
@@ -265,14 +177,6 @@ public sealed partial class LhmSource : ISensorSource
         }
         values.Put(key, value);
     }
-
-    private static string Slug(string s) => NonWord().Replace(s.ToLowerInvariant(), "_").Trim('_');
-
-    [GeneratedRegex(@"Core #(\d+)", RegexOptions.IgnoreCase)]
-    private static partial Regex CoreNumber();
-
-    [GeneratedRegex(@"[^a-z0-9]+")]
-    private static partial Regex NonWord();
 
     public void Dispose()
     {

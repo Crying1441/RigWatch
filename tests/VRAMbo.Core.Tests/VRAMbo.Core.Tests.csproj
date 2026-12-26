@@ -24,8 +24,4 @@
     <ProjectReference Include="..\..\src\VRAMbo.Core\VRAMbo.Core.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Include="..\..\src\VRAMbo.SensorHelper\SensorFeed.cs" Link="Shared\SensorFeed.cs" />
-  </ItemGroup>
-
 </Project>

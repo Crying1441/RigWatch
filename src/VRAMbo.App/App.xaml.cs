@@ -39,8 +39,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, ev) => Log(ev.ExceptionObject as Exception);
 
         var args = e.Args;
-        var restarting = args.Contains("--restart");
-        if (!AcquireSingleInstance(restarting ? TimeSpan.FromSeconds(20) : TimeSpan.Zero))
+        if (!AcquireSingleInstance())
         {
             SignalExistingInstance();
             Shutdown();
@@ -58,12 +57,9 @@ public partial class App : Application
         var settings = SettingsStore.Load();
         ApplyRenderMode(settings);
         Theme.Appearance.Apply(settings.Appearance);
-
-        // The helper has the admin rights these sensors need; VRAMbo itself never asks for them.
-        var cpuActive = settings.CpuSensorsEnabled && SensorHelper.State != SensorHelperState.NotInstalled;
         try
         {
-            _monitor = new MonitorService(settings, new VRAMboDb(VRAMboDb.DefaultPath), cpuActive);
+            _monitor = new MonitorService(settings, new VRAMboDb(VRAMboDb.DefaultPath));
         }
         catch (Exception ex)
         {
@@ -74,7 +70,7 @@ public partial class App : Application
             return;
         }
 
-        var services = new AppServices(_monitor, settings, settings.CpuSensorsEnabled && !cpuActive);
+        var services = new AppServices(_monitor, settings);
         AppServices.Initialize(services);
 
         _tray = new TrayIcon(ShowMain, paused =>
@@ -228,12 +224,12 @@ public partial class App : Application
         }
     }
 
-    private bool AcquireSingleInstance(TimeSpan wait)
+    private bool AcquireSingleInstance()
     {
         _mutex ??= new Mutex(false, MutexName);
         try
         {
-            _ownsMutex = _mutex.WaitOne(wait);
+            _ownsMutex = _mutex.WaitOne(TimeSpan.Zero);
         }
         catch (AbandonedMutexException)
         {
@@ -306,14 +302,6 @@ public partial class App : Application
         _tray?.Dispose();
         ReleaseSingleInstance();
         Shutdown();
-    }
-
-    public void Restart()
-    {
-        if (Environment.ProcessPath is not { } exe)
-            return;
-        Process.Start(new ProcessStartInfo(exe, "--restart") { UseShellExecute = false });
-        ExitApp();
     }
 
     private void OnDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)

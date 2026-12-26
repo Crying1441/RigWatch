@@ -35,7 +35,7 @@ public class UserProgramTests(ITestOutputHelper log)
     {
         var available = UserProgram.IsAvailable;
         using var program = UserProgram.Start(Path.Combine(Environment.SystemDirectory, "whoami.exe"), "/groups /fo csv /nh");
-        log.WriteLine($"Tests elevated: {SystemIntegration.IsElevated()}, program started: {program != null}");
+        log.WriteLine($"Tests elevated: {Environment.IsPrivilegedProcess}, program started: {program != null}");
         Assert.Equal(available, program != null);
         if (program == null)
             return;
