@@ -61,6 +61,7 @@ public static class SensorKeys
     public const string CpuLoadTotal = "cpu.load.total";
     public const string CpuLoadPCores = "cpu.load.pcores";
     public const string CpuLoadECores = "cpu.load.ecores";
+    // VRAMbo stopped reading these in 2.11, because they need admin rights and a driver. Older history still has them.
     public const string CpuTempPackage = "cpu.temp.package";
     public const string CpuTempHottest = "cpu.temp.hottest";
     public const string CpuTempPCoreAvg = "cpu.temp.pcore_avg";
@@ -81,6 +82,11 @@ public static class SensorKeys
     public const string GpuVramProgram = "gpu0.vram.app.other.";
 
     public static bool IsVramByProgram(string key) => key.StartsWith("gpu0.vram.app.", StringComparison.Ordinal);
+
+    /// <summary>Readings from before 2.11 that nothing reports any more: CPU temperature and power, motherboard and drives.</summary>
+    public static bool IsDiscontinued(string key) => key is CpuPowerPackage or CpuThrottle
+        || key.StartsWith("cpu.temp.", StringComparison.Ordinal) || key.StartsWith("board.temp.", StringComparison.Ordinal)
+        || key.StartsWith("storage", StringComparison.Ordinal);
 
     /// <summary>Bookkeeping sensors that are stored but never offered in card and chart pickers.</summary>
     public static bool IsInternal(string key) => key is GpuThrottleMask or GpuEnergyTotal || IsVramByProgram(key);

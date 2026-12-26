@@ -90,4 +90,3 @@ Write-Host "`nVRAMbo installed." -ForegroundColor Green
 Write-Host "  App:      $exe"
 Write-Host "  Data:     $env:LOCALAPPDATA\VRAMbo"
 Write-Host "  Start it from the Start menu, or run: & '$exe'"
-Write-Host "  CPU and board temperatures are off and need a driver that VRAMbo does not install. Settings explains the choice."

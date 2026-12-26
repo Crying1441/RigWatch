@@ -50,7 +50,6 @@ public sealed class AlertRule
         new() { Id = "vram-full", Name = "VRAM nearly full", SensorKey = SensorKeys.GpuVramPct, Threshold = 95, SustainSeconds = 60 },
         new() { Id = "vram-spill", Name = "Model overflowing into system RAM", SensorKey = SensorKeys.GpuVramSpill, Threshold = 1, SustainSeconds = 20, CooldownSeconds = 1800 },
         new() { Id = "model-idle", Name = "Loaded model sitting idle (minutes)", SensorKey = SensorKeys.LlmIdleMinutes, Threshold = 60, CooldownSeconds = 3600, Severity = Severity.Info },
-        new() { Id = "cpu-package", Name = "CPU package hot", SensorKey = SensorKeys.CpuTempPackage, Threshold = 95, SustainSeconds = 15 },
         new() { Id = "fan-losing", Name = "GPU cooler losing ground", Kind = AlertKind.FanLosingGround, SensorKey = SensorKeys.GpuFanPct, SecondaryKey = SensorKeys.GpuTempCore, Threshold = 90, WindowSeconds = 120, Severity = Severity.Info },
     };
 }

@@ -33,10 +33,9 @@ public sealed class CardCatalogTests
     [Fact]
     public void Nothing_that_is_offered_counts_as_retired()
     {
-        var all = TypicalPc.Concat(new[] { SensorKeys.GpuTempHotspot, SensorKeys.CpuTempPackage, SensorKeys.CpuPowerPackage }.Select(k => S(k)))
-            .Append(S("storage0.temp", "SSD", SensorCategory.Temperature)).ToList();
+        var all = TypicalPc.Concat(new[] { SensorKeys.GpuTempHotspot }.Select(k => S(k))).ToList();
         var offered = CardCatalog.Offer(all, true);
-        Assert.Equal(17, offered.Count);
+        Assert.Equal(14, offered.Count);
         Assert.All(offered, c => Assert.False(CardCatalog.IsRetired(c.Key, out _), c.Key));
         Assert.All(AppSettings.DefaultCards(), c => Assert.False(CardCatalog.IsRetired(c.Key, out _), c.Key));
         // And a replacement must be a card that exists.
@@ -51,8 +50,6 @@ public sealed class CardCatalogTests
         string[] Offer(params string[] keys) => CardCatalog.Offer(keys.Select(k => S(k)).ToList(), false).Select(c => c.Key).ToArray();
         Assert.Equal(new[] { SensorKeys.GpuFanRpm }, Offer(SensorKeys.GpuFanRpm));
         Assert.Equal(new[] { SensorKeys.GpuFanPct }, Offer(SensorKeys.GpuFanRpm, SensorKeys.GpuFanPct));
-        Assert.Equal(new[] { SensorKeys.CpuTempHottest }, Offer(SensorKeys.CpuTempHottest));
-        Assert.Equal(new[] { SensorKeys.CpuTempPackage }, Offer(SensorKeys.CpuTempHottest, SensorKeys.CpuTempPackage));
         Assert.Empty(Offer());
     }
 
@@ -96,6 +93,22 @@ public sealed class CardCatalogTests
         cards.Add(new DashboardCard { Key = SensorKeys.GpuVramFree, Visible = false });
         CardCatalog.Retire(cards);
         Assert.Equal(new[] { SensorKeys.CpuLoadTotal }, cards.Select(c => c.Key));
+    }
+
+    [Fact]
+    public void Readings_that_need_admin_rights_are_gone_after_upgrading()
+    {
+        string[] gone = [SensorKeys.CpuTempPackage, SensorKeys.CpuTempHottest, SensorKeys.CpuTempPCoreAvg, SensorKeys.CpuPowerPackage, "board.temp.vrm", "storage0.temp"];
+        // Old history still knows them, so they must not be offered because of that.
+        Assert.Empty(CardCatalog.Offer(gone.Select(k => S(k)).ToList(), false));
+        var s = new AppSettings();
+        var (cards, rules) = (s.DashboardCards.Count, s.AlertRules.Count);
+        s.DashboardCards.AddRange(gone.Select(k => new DashboardCard { Key = k }));
+        s.AlertRules.AddRange(gone.Select(k => new VRAMbo.Core.Rules.AlertRule { Id = k, SensorKey = k }));
+        s.Normalize();
+        Assert.Equal((cards, rules), (s.DashboardCards.Count, s.AlertRules.Count));
+        Assert.Contains(s.DashboardCards, c => c.Key == SensorKeys.CpuLoadTotal);
+        Assert.False(SensorKeys.IsDiscontinued(SensorKeys.CpuLoadTotal));
     }
 
     [Fact]

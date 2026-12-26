@@ -15,11 +15,10 @@ public sealed class AppServices
     private static AppServices? _current;
     private int _tickPending;
 
-    public AppServices(MonitorService monitor, AppSettings settings, bool cpuSensorsRequestedButUnavailable)
+    public AppServices(MonitorService monitor, AppSettings settings)
     {
         Monitor = monitor;
         Settings = settings;
-        CpuSensorsUnavailable = cpuSensorsRequestedButUnavailable;
         Loader = new SeriesLoader(monitor, () => Settings);
 
         var dispatcher = Application.Current.Dispatcher;
@@ -47,9 +46,6 @@ public sealed class AppServices
     public MonitorService Monitor { get; }
     public SeriesLoader Loader { get; }
     public AppSettings Settings { get; private set; }
-
-    /// <summary>True when CPU sensors are enabled in settings but the app is not elevated.</summary>
-    public bool CpuSensorsUnavailable { get; }
 
     public event Action<Sample>? Tick;
     public event Action<EventRecord>? EventRaised;

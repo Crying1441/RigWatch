@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Text.Json;
+using VRAMbo.Core.Platform;
 
 namespace VRAMbo.Core.Sessions;
 
@@ -24,6 +24,13 @@ public static class LlmModelProbe
 
     public static bool IsOllama(string process) => process.StartsWith("ollama", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// False when VRAMbo runs as administrator and can't start <c>lms</c> without admin rights. LM Studio's API still
+    /// works then, but its token speed, which only the CLI has, doesn't.
+    /// </summary>
+    public static bool CanRunLms => UserProgram.IsAvailable;
+
+    /// <summary>In the user's own folder, so only start it through <see cref="UserProgram"/>.</summary>
     public static string? LmsPath()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -127,21 +134,14 @@ public static class LlmModelProbe
             return null;
         try
         {
-            using var proc = Process.Start(new ProcessStartInfo(exe, arguments)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8,
-            });
-            if (proc == null)
+            using var lms = UserProgram.Start(exe, arguments);
+            if (lms == null)
                 return null;
-            var output = proc.StandardOutput.ReadToEndAsync();
-            _ = proc.StandardError.ReadToEndAsync();
-            if (!proc.WaitForExit(10_000))
+            var output = lms.Output.ReadToEndAsync();
+            _ = lms.Error.ReadToEndAsync();
+            if (!lms.Process.WaitForExit(10_000))
             {
-                proc.Kill(entireProcessTree: true);
+                lms.Process.Kill(entireProcessTree: true);
                 return null;
             }
             var json = output.Result;

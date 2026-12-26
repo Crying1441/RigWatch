@@ -109,12 +109,6 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 
 This builds one self-contained `VRAMbo.exe` in `%LOCALAPPDATA%\Programs\VRAMbo` and adds a Start menu shortcut. Add `-StartWithWindows` to start it in the tray when you sign in, or `-Uninstall` to remove it.
 
-### CPU, motherboard and drive temperatures
-
-These are optional and off by default, because Windows only allows them through a kernel driver. VRAMbo doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run VRAMbo as administrator.
-
-Some games' anti-cheat checks which drivers are installed, even while VRAMbo is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
-
 ## What works with what
 
 - Windows 10 or 11, 64-bit
@@ -158,6 +152,8 @@ AMD and Intel support follows their drivers' documented sensors but has not been
 
 Worth knowing:
 
+- VRAMbo shows no CPU, motherboard or drive temperatures. Windows only gives those out with admin rights and an extra driver, and VRAMbo asks for neither.
+- There is no reason to run VRAMbo as administrator. If you do, it starts LM Studio's `lms.exe` with your normal rights, or not at all where Windows doesn't allow that. Settings then says that LM Studio's token speed is unavailable.
 - Drivers and firmware reserve a little memory, so a 16 GB card has about 15.9 GB usable. VRAMbo shows the fitted size and bases percentages on the usable size. Hover over the value for both.
 - "Will it fit?" adds 1.5 GB to the file size for models you haven't loaded yet. The real figure depends on context length and architecture, which is why it is replaced by a measurement as soon as there is one.
 - History also has more detailed readings, such as memory clock or P-core load, under "More detail". They can have alerts too.

@@ -39,8 +39,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, ev) => Log(ev.ExceptionObject as Exception);
 
         var args = e.Args;
-        var restarting = args.Contains("--restart");
-        if (!AcquireSingleInstance(restarting ? TimeSpan.FromSeconds(20) : TimeSpan.Zero))
+        if (!AcquireSingleInstance())
         {
             SignalExistingInstance();
             Shutdown();
@@ -58,24 +57,9 @@ public partial class App : Application
         var settings = SettingsStore.Load();
         ApplyRenderMode(settings);
         Theme.Appearance.Apply(settings.Appearance);
-        var elevated = SystemIntegration.IsElevated();
-
-        if (settings.CpuSensorsEnabled && !elevated && !args.Contains("--no-elevate"))
-        {
-            ReleaseSingleInstance();
-            if (SystemIntegration.TryRelaunchElevated(string.Join(' ', args.Where(a => a != "--restart").Append("--restart"))))
-            {
-                Shutdown();
-                return;
-            }
-            // UAC declined: continue without CPU sensors.
-            AcquireSingleInstance(TimeSpan.FromSeconds(5));
-        }
-
-        var cpuActive = settings.CpuSensorsEnabled && elevated;
         try
         {
-            _monitor = new MonitorService(settings, new VRAMboDb(VRAMboDb.DefaultPath), cpuActive);
+            _monitor = new MonitorService(settings, new VRAMboDb(VRAMboDb.DefaultPath));
         }
         catch (Exception ex)
         {
@@ -86,7 +70,7 @@ public partial class App : Application
             return;
         }
 
-        var services = new AppServices(_monitor, settings, settings.CpuSensorsEnabled && !elevated);
+        var services = new AppServices(_monitor, settings);
         AppServices.Initialize(services);
 
         _tray = new TrayIcon(ShowMain, paused =>
@@ -240,12 +224,12 @@ public partial class App : Application
         }
     }
 
-    private bool AcquireSingleInstance(TimeSpan wait)
+    private bool AcquireSingleInstance()
     {
         _mutex ??= new Mutex(false, MutexName);
         try
         {
-            _ownsMutex = _mutex.WaitOne(wait);
+            _ownsMutex = _mutex.WaitOne(TimeSpan.Zero);
         }
         catch (AbandonedMutexException)
         {
@@ -318,21 +302,6 @@ public partial class App : Application
         _tray?.Dispose();
         ReleaseSingleInstance();
         Shutdown();
-    }
-
-    /// <summary>Relaunches as administrator (UAC prompt) so CPU and board sensors can be read.</summary>
-    public void RestartElevated()
-    {
-        if (SystemIntegration.TryRelaunchElevated("--restart"))
-            ExitApp();
-    }
-
-    public void Restart()
-    {
-        if (Environment.ProcessPath is not { } exe)
-            return;
-        Process.Start(new ProcessStartInfo(exe, "--restart --no-elevate") { UseShellExecute = false });
-        ExitApp();
     }
 
     private void OnDispatcherException(object sender, DispatcherUnhandledExceptionEventArgs e)

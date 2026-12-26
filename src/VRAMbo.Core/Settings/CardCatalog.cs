@@ -12,7 +12,7 @@ public sealed record CardChoice(string Key, string Group, string? Why);
 /// </summary>
 public static partial class CardCatalog
 {
-    private const string Models = "Models", Card = "Graphics card", System = "CPU and memory", Drives = "Drives";
+    private const string Models = "Models", Card = "Graphics card", System = "CPU and memory";
 
     private static readonly (string Key, string Group, string? Why)[] Fixed =
     {
@@ -38,10 +38,6 @@ public static partial class CardCatalog
     private static readonly (string Key, string Group, string? Why)[] Rest =
     {
         (SensorKeys.CpuLoadTotal, System, null),
-        (SensorKeys.CpuTempPackage, System, null),
-        // Only for processors that don't report the whole package.
-        (SensorKeys.CpuTempHottest, System, null),
-        (SensorKeys.CpuPowerPackage, System, null),
         (SensorKeys.RamUsed, System, "Out of what is installed"),
         (SensorKeys.RamCommit, System, "RAM plus page file that programs have reserved. When it is full, models fail to load."),
     };
@@ -62,10 +58,7 @@ public static partial class CardCatalog
                 .Where(g => known.Contains(g.Key) && !(g.Suffix == "fan.rpm" && known.Contains($"gpu{gpu.Key}.fan.pct")))
                 .Select(g => new CardChoice(g.Key, group, g.Why)));
         }
-        result.AddRange(Rest.Where(c => known.Contains(c.Key) && !(c.Key == SensorKeys.CpuTempHottest && known.Contains(SensorKeys.CpuTempPackage)))
-            .Select(c => new CardChoice(c.Key, c.Group, c.Why)));
-        result.AddRange(sensors.Where(s => s.Key.StartsWith("storage", StringComparison.Ordinal) && s.Category == SensorCategory.Temperature)
-            .OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => new CardChoice(s.Key, Drives, null)));
+        result.AddRange(Rest.Where(c => known.Contains(c.Key)).Select(c => new CardChoice(c.Key, c.Group, c.Why)));
         return result;
     }
 
@@ -77,19 +70,18 @@ public static partial class CardCatalog
         SensorKeys.GpuTempHotspot => "GPU hottest point",
         SensorKeys.GpuLoadCore => "GPU load",
         SensorKeys.GpuFanPct or SensorKeys.GpuFanRpm => "GPU fan",
-        SensorKeys.CpuTempPackage or SensorKeys.CpuTempHottest => "CPU temperature",
         SensorKeys.RamUsed => "RAM",
         _ => null,
     };
 
     /// <summary>
-    /// True for a reading that had a card before 2.4. <paramref name="replacement"/> is the card that shows the same
+    /// True for a reading that had a card in an older version. <paramref name="replacement"/> is the card that shows the same
     /// thing, or null when there is none.
     /// </summary>
     public static bool IsRetired(string key, out string? replacement)
     {
         replacement = null;
-        if (key.StartsWith("board.temp.", StringComparison.Ordinal))
+        if (SensorKeys.IsDiscontinued(key))
             return true;
         var gpu = GpuKey().Match(key);
         var suffix = gpu.Success ? key[gpu.Length..] : key;
@@ -102,7 +94,6 @@ public static partial class CardCatalog
             SensorKeys.RamPct => SensorKeys.RamUsed,
             SensorKeys.RamCommitPct => SensorKeys.RamCommit,
             SensorKeys.CpuLoadPCores or SensorKeys.CpuLoadECores => SensorKeys.CpuLoadTotal,
-            SensorKeys.CpuTempPCoreAvg or SensorKeys.CpuTempECoreAvg => SensorKeys.CpuTempPackage,
             _ => null,
         };
         if (same is { Length: > 0 })

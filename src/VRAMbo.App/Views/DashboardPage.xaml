@@ -77,15 +77,6 @@
         </DockPanel>
 
         <!-- CPU sensors requested but not available. -->
-        <Border x:Name="CpuNotice" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource RwNoticeBrush}" BorderBrush="{DynamicResource RwNoticeEdgeBrush}" BorderThickness="1"
-                CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
-            <DockPanel>
-                <ui:Button DockPanel.Dock="Right" Content="Restart as administrator" Click="OnRestartElevated" />
-                <TextBlock Foreground="{DynamicResource RwWarnBrush}" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Text="CPU and board sensors are turned on but VRAMbo is not running as administrator, so they show n/a." />
-            </DockPanel>
-        </Border>
-
         <!-- Active LLM session strip. -->
         <Border x:Name="SessionStrip" Grid.Row="2" Margin="0,0,0,14" CornerRadius="10" Padding="16,10" Background="{DynamicResource RwSessionSoftBrush}" BorderBrush="{DynamicResource RwSessionEdgeBrush}"
                 BorderThickness="1" Visibility="Collapsed">

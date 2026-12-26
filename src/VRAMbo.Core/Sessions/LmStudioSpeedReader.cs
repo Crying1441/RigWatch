@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 using VRAMbo.Core.Platform;
 
@@ -15,7 +14,7 @@ public sealed class LmStudioSpeedReader : IDisposable
     private static readonly TimeSpan RestartDelay = TimeSpan.FromSeconds(30);
 
     private readonly object _lock = new();
-    private Process? _process;
+    private UserProgram? _lms;
     private ChildProcessJob? _job;
     private long _retryAtMs;
     private bool _disposed;
@@ -35,7 +34,7 @@ public sealed class LmStudioSpeedReader : IDisposable
                 Stop();
                 return;
             }
-            if (_process is { HasExited: false } || Environment.TickCount64 < _retryAtMs || LlmModelProbe.LmsPath() is not { } exe)
+            if (_lms is { Process.HasExited: false } || Environment.TickCount64 < _retryAtMs || LlmModelProbe.LmsPath() is not { } exe)
                 return;
             Stop();
             _retryAtMs = Environment.TickCount64 + (long)RestartDelay.TotalMilliseconds;
@@ -47,34 +46,39 @@ public sealed class LmStudioSpeedReader : IDisposable
     {
         try
         {
-            var process = new Process
-            {
-                StartInfo = new ProcessStartInfo(exe, "log stream --source model --filter output --stats --json")
-                {
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    StandardOutputEncoding = Encoding.UTF8,
-                },
-            };
-            process.OutputDataReceived += (_, e) =>
-            {
-                if (e.Data != null && Parse(e.Data) is { } stat)
-                    Received?.Invoke(stat);
-            };
-            process.ErrorDataReceived += (_, _) => { };
-            process.Start();
-            _process = process;
+            _lms = UserProgram.Start(exe, "log stream --source model --filter output --stats --json");
+            if (_lms == null)
+                return;
             // Tied to a job so the helper can't outlive VRAMbo, even if VRAMbo is killed.
-            _job = ChildProcessJob.TryAttach(process);
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
+            _job = ChildProcessJob.TryAttach(_lms.Process);
+            _ = ReadLines(_lms.Output, line =>
+            {
+                if (Parse(line) is { } stat)
+                    Received?.Invoke(stat);
+            });
+            _ = ReadLines(_lms.Error, _ => { });
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"LM Studio speed stream unavailable: {ex.Message}");
             Stop();
+        }
+    }
+
+    /// <summary>Runs until the program ends or is stopped.</summary>
+    private static async Task ReadLines(StreamReader reader, Action<string> onLine)
+    {
+        try
+        {
+            using (reader)
+            {
+                while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+                    onLine(line);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException)
+        {
+            // Stopped while reading.
         }
     }
 
@@ -104,20 +108,20 @@ public sealed class LmStudioSpeedReader : IDisposable
 
     private void Stop()
     {
-        var process = _process;
-        _process = null;
-        if (process != null)
+        var lms = _lms;
+        _lms = null;
+        if (lms != null)
         {
             try
             {
-                if (!process.HasExited)
-                    process.Kill(entireProcessTree: true);
+                if (!lms.Process.HasExited)
+                    lms.Process.Kill(entireProcessTree: true);
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
                 // Already gone.
             }
-            process.Dispose();
+            lms.Dispose();
         }
         _job?.Dispose();
         _job = null;

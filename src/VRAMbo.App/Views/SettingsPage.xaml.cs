@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using VRAMbo.Core.Model;
 using VRAMbo.Core.Platform;
 using VRAMbo.Core.Rules;
+using VRAMbo.Core.Sessions;
 using VRAMbo.Core.Settings;
 using VRAMbo.Core.Storage;
 
@@ -15,11 +16,6 @@ public partial class SettingsPage : UserControl
     public static readonly Severity[] Severities = { Severity.Info, Severity.Warning, Severity.Critical };
     private const string CustomLabel = "Custom…";
     private const string OwnPrice = "I'll type my own price";
-
-    public static string DriverWarning =>
-        "Anti-cheat warning: some games check which drivers are installed, even while VRAMbo is closed. PawnIO shouldn't be a problem, "
-        + "but we haven't tested it with any anti-cheat and can't promise it won't get you flagged. If you play games with anti-cheat, "
-        + "the safe choice is to leave this off and not install the driver. It's your decision.";
 
     private static readonly (string Name, int Percent)[] OverlaySizes = { ("Small", 85), ("Medium", 100), ("Large", 130), ("Extra large", 170) };
 
@@ -93,7 +89,6 @@ public partial class SettingsPage : UserControl
         LmStudioUrlBox.Text = s.LmStudioUrl;
         OllamaUrlBox.Text = s.OllamaUrl;
         ProcessesBox.Text = string.Join(Environment.NewLine, s.LlmProcesses);
-        CpuToggle.IsChecked = s.CpuSensorsEnabled;
         StartWithWindowsCheck.IsChecked = SystemIntegration.GetStartWithWindows();
         StartMinimizedCheck.IsChecked = s.StartMinimized;
         DrawWithGpuCheck.IsChecked = s.DrawWithGpu;
@@ -109,13 +104,7 @@ public partial class SettingsPage : UserControl
         DbInfoText.Text = $"Database: {db.FileSizeBytes() / 1024.0 / 1024.0:0.0} MB"
                           + (earliest is { } e ? $"  ·  data since {TimeUtil.ToLocal(e):MMM d, yyyy}" : "");
 
-        var installed = SystemIntegration.IsPawnIoInstalled();
-        var pawn = installed ? "PawnIO is installed" : "PawnIO is not installed";
-        PawnIoButton.Content = installed ? "Copy the command to remove PawnIO" : "Copy the command to install PawnIO";
-        var elevated = SystemIntegration.IsElevated() ? "running as administrator" : "not running as administrator";
-        var active = services.Monitor.CpuSensorsActive ? "CPU sensors are active" : "CPU sensors are inactive";
-        CpuStatusText.Text = $"{pawn}  ·  {elevated}  ·  {active}";
-        ElevateButton.Visibility = SystemIntegration.IsElevated() ? Visibility.Collapsed : Visibility.Visible;
+        LmsBlockedText.Visibility = LlmModelProbe.CanRunLms ? Visibility.Collapsed : Visibility.Visible;
         PathsText.Text = $"Data: {db.Path}\nSettings: {SettingsStore.DefaultPath}";
         AboutText.Text = $"VRAMbo {typeof(App).Assembly.GetName().Version?.ToString(3)}  ·  free and open source under the MIT license";
     }
@@ -441,13 +430,10 @@ public partial class SettingsPage : UserControl
         s.LmStudioUrl = ReadUrl(LmStudioUrlBox.Text, old.LmStudioUrl);
         s.OllamaUrl = ReadUrl(OllamaUrlBox.Text, old.OllamaUrl);
         s.LlmProcesses = ProcessesBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
-        s.CpuSensorsEnabled = CpuToggle.IsChecked == true;
         s.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
         s.StartMinimized = StartMinimizedCheck.IsChecked == true;
         s.DrawWithGpu = DrawWithGpuCheck.IsChecked == true;
         s.Normalize();
-        if (s.CpuSensorsEnabled && !old.CpuSensorsEnabled && !await ConfirmDriverAsync())
-            s.CpuSensorsEnabled = false;
 
         try
         {
@@ -462,30 +448,6 @@ public partial class SettingsPage : UserControl
         SavedText.Text = $"Saved at {DateTime.Now:HH:mm:ss}";
         Load();
         SavedText.Text = $"Saved at {DateTime.Now:HH:mm:ss}";
-
-        var needsRestart = s.CpuSensorsEnabled != old.CpuSensorsEnabled
-                           && (s.CpuSensorsEnabled ? !services.Monitor.CpuSensorsActive : services.Monitor.CpuSensorsActive);
-        if (!needsRestart)
-            return;
-
-        var box = new Wpf.Ui.Controls.MessageBox
-        {
-            Title = "Restart VRAMbo",
-            Content = s.CpuSensorsEnabled
-                ? "CPU and board sensors need VRAMbo to restart as administrator. Restart now?"
-                  + (SystemIntegration.IsPawnIoInstalled() ? "" : "\n\nPawnIO isn't installed yet, so there will be no readings until you install it.")
-                : "VRAMbo needs to restart to stop reading CPU and board sensors. Restart now?",
-            PrimaryButtonText = "Restart",
-            CloseButtonText = "Later",
-        };
-        if (await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary)
-        {
-            var app = (App)Application.Current;
-            if (s.CpuSensorsEnabled)
-                app.RestartElevated();
-            else
-                app.Restart();
-        }
     }
 
     private void OnRevert(object sender, RoutedEventArgs e) => Load();
@@ -497,26 +459,5 @@ public partial class SettingsPage : UserControl
         services.Loader.Invalidate();
         UpdateInfo();
         SavedText.Text = $"Cleanup: rolled up {result.RolledUp}, removed {result.FineDeleted + result.HistoryDeleted + result.LongDeleted} rows";
-    }
-
-    private void OnRestartElevated(object sender, RoutedEventArgs e) => ((App)Application.Current).RestartElevated();
-
-    private void OnCopyPawnIoCommand(object sender, RoutedEventArgs e)
-    {
-        var command = SystemIntegration.IsPawnIoInstalled() ? "winget uninstall --id namazso.PawnIO -e" : "winget install --id namazso.PawnIO -e";
-        Clipboard.SetText(command);
-        SavedText.Text = $"Copied: {command}";
-    }
-
-    private static async Task<bool> ConfirmDriverAsync()
-    {
-        var box = new Wpf.Ui.Controls.MessageBox
-        {
-            Title = "Before you turn this on",
-            Content = new TextBlock { Text = DriverWarning, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
-            PrimaryButtonText = "Turn it on",
-            CloseButtonText = "Keep it off",
-        };
-        return await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary;
     }
 }

@@ -278,6 +278,8 @@
                         <CheckBox x:Name="SpeedCheck" Content="Read token speed from LM Studio, Unsloth, Strata, Basalt and llama.cpp" Margin="0,12,0,0" />
                         <TextBlock Style="{StaticResource RwMuted}" Margin="28,0,0,12"
                                    Text="Uses each app's own log or local status page. LM Studio's log also contains the reply text, which VRAMbo discards as it reads: it is never saved or sent anywhere. A llama.cpp server you start yourself needs --metrics." />
+                        <TextBlock x:Name="LmsBlockedText" Style="{StaticResource RwMuted}" Foreground="{DynamicResource RwWarnBrush}" Margin="28,0,0,12" Visibility="Collapsed"
+                                   Text="LM Studio's token speed is unavailable while VRAMbo runs as administrator on this PC: it comes from LM Studio's lms.exe, which VRAMbo can't start here without passing on its admin rights. Loaded models are still read from LM Studio's local server if that is on." />
                         <WrapPanel>
                             <StackPanel Margin="0,0,24,8">
                                 <TextBlock Text="LM Studio address" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
@@ -309,26 +311,6 @@
                                 </StackPanel>
                             </StackPanel>
                         </WrapPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- CPU and board sensors: optional, and the driver is never installed by VRAMbo -->
-                <Border x:Name="CpuCard" Style="{StaticResource RwCard}" Margin="0,0,0,14">
-                    <StackPanel>
-                        <DockPanel>
-                            <ui:ToggleSwitch x:Name="CpuToggle" DockPanel.Dock="Right" />
-                            <TextBlock Text="CPU, motherboard and drive temperatures (optional)" Style="{StaticResource RwSectionTitle}" />
-                        </DockPanel>
-                        <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,8"
-                                   Text="Windows only allows these readings through a driver. VRAMbo doesn't include or install one: you would install PawnIO yourself and run VRAMbo as administrator. GPU, VRAM, power, CPU load and RAM work without it." />
-                        <Border Background="{DynamicResource RwNoticeBrush}" BorderBrush="{DynamicResource RwNoticeEdgeBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
-                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource RwWarnBrush}" FontSize="12" Text="{x:Static local:SettingsPage.DriverWarning}" />
-                        </Border>
-                        <TextBlock x:Name="CpuStatusText" Style="{StaticResource RwCaption}" Margin="0,0,0,8" />
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button x:Name="ElevateButton" Content="Restart as administrator" Click="OnRestartElevated" Margin="0,0,8,0" />
-                            <ui:Button x:Name="PawnIoButton" Click="OnCopyPawnIoCommand" />
-                        </StackPanel>
                     </StackPanel>
                 </Border>
 
