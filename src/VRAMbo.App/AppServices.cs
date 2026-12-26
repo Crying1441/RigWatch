@@ -48,7 +48,7 @@ public sealed class AppServices
     public SeriesLoader Loader { get; }
     public AppSettings Settings { get; private set; }
 
-    /// <summary>True when CPU sensors are enabled in settings but the app is not elevated.</summary>
+    /// <summary>True when CPU sensors are enabled in settings but the sensor helper is not installed.</summary>
     public bool CpuSensorsUnavailable { get; }
 
     public event Action<Sample>? Tick;

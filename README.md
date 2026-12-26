@@ -95,13 +95,13 @@ VRAMbo only watches. It never unloads a model or changes a setting on your hardw
 
 Windows may warn that it protected your PC, because the exe isn't signed: signing certificates cost money every year. If you're fine with that, choose **More info**, then **Run anyway**. Each release lists the file's SHA-256, which you can compare with the output of `Get-FileHash VRAMbo.exe` in PowerShell. You can also build it yourself, as described below.
 
-VRAMbo doesn't look for updates. To update, exit it from the tray icon and replace the file. To remove it, turn off "Start VRAMbo when I sign in" in Settings if you used it, then delete the exe and the folder `%LOCALAPPDATA%\VRAMbo`, which holds your history and settings.
+VRAMbo doesn't look for updates. To update, exit it from the tray icon and replace the file. To remove it, first remove the sensor helper in Settings if you set it up, turn off "Start VRAMbo when I sign in" in Settings if you used it, then delete the exe and the folder `%LOCALAPPDATA%\VRAMbo`, which holds your history and settings.
 
 **Coming from RigWatch?** That was VRAMbo's name up to version 2.7. Quit RigWatch, start VRAMbo, and it takes over your history and settings. Then delete `RigWatch.exe`.
 
 ### Build it yourself
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). From the project folder:
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). For CPU, motherboard and drive temperatures you also need the "Desktop development with C++" tools of Visual Studio 2022 or its free Build Tools; without them the rest still works. From the project folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -111,9 +111,15 @@ This builds one self-contained `VRAMbo.exe` in `%LOCALAPPDATA%\Programs\VRAMbo` 
 
 ### CPU, motherboard and drive temperatures
 
-These are optional and off by default, because Windows only allows them through a kernel driver. VRAMbo doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run VRAMbo as administrator.
+These are optional and off by default, because Windows only allows them through a kernel driver. VRAMbo doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself and turn the sensors on in Settings.
 
-Even then, VRAMbo doesn't pass its admin rights on to LM Studio's `lms.exe`, because any program could have replaced a file in your own user folder. It starts it with your normal rights. Where Windows doesn't allow that, for example with UAC turned off or when you used another account's password for the admin prompt, VRAMbo doesn't start it at all. LM Studio's token speed is then unavailable and Settings says so; loaded models are still read from LM Studio's local server.
+Reading them also takes admin rights. VRAMbo doesn't ask for those itself: it sets up a small helper, with one prompt from Windows. The helper is a Windows service in `C:\Program Files\VRAMbo Sensor Helper`, where other programs can't change it without admin rights. It only sends readings, takes no input from VRAMbo, uses no network, and stops about 20 seconds after VRAMbo closes. Settings has a button to remove it. If you deleted VRAMbo first, run this in a PowerShell window opened as administrator:
+
+```powershell
+sc.exe stop VRAMboSensorHelper; sc.exe delete VRAMboSensorHelper; Start-Sleep 5; Remove-Item 'C:\Program Files\VRAMbo Sensor Helper' -Recurse
+```
+
+You don't need to run VRAMbo as administrator for anything. If you do, it starts LM Studio's `lms.exe` with your normal rights, or not at all if Windows doesn't allow that. In that case Settings says that LM Studio's token speed is unavailable.
 
 Some games' anti-cheat checks which drivers are installed, even while VRAMbo is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
 

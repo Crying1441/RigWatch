@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The only part of VRAMbo that runs with admin rights. Published as native code (tools/build-helper.ps1), because .NET's
+    startup hooks and profilers, which any program of the user can turn on, don't exist there.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Raise together with HelperProtocol.HelperVersion, only when this program changes: Settings then offers an update. -->
+    <Version>1.0.0</Version>
+    <Product>VRAMbo Sensor Helper</Product>
+    <Description>VRAMbo Sensor Helper</Description>
+    <Copyright>Copyright (c) 2026 Crying1441</Copyright>
+    <Company>Crying1441</Company>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <!-- LibreHardwareMonitor isn't marked as ready for native code. What VRAMbo reads from it was compared with the normal build. -->
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Look for DLLs in System32 only, never next to the exe. Setup runs from a folder the user can write to. -->
+    <LinkerArg Include="/DEPENDENTLOADFLAG:0x800" />
+    <!-- Leaves the folder it was built in out of the exe. -->
+    <LinkerArg Include="/PDBALTPATH:%25_PDB%25" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
+  </ItemGroup>
+
+  <!-- Shared source instead of a reference to VRAMbo.Core, so that nothing else of the app gets in. -->
+  <ItemGroup>
+    <Compile Include="..\VRAMbo.Core\Model\SensorInfo.cs" Link="Shared\SensorInfo.cs" />
+    <Compile Include="..\VRAMbo.Core\Sensors\ISensorSource.cs" Link="Shared\ISensorSource.cs" />
+    <Compile Include="..\VRAMbo.Core\Sensors\GpuAdapters.cs" Link="Shared\GpuAdapters.cs" />
+    <Compile Include="..\VRAMbo.Core\Sensors\CpuTopology.cs" Link="Shared\CpuTopology.cs" />
+    <Compile Include="..\VRAMbo.Core\Sensors\LhmSource.cs" Link="Shared\LhmSource.cs" />
+    <Compile Include="..\VRAMbo.Core\Sensors\HelperProtocol.cs" Link="Shared\HelperProtocol.cs" />
+    <Compile Include="..\VRAMbo.Core\Platform\ServiceControl.cs" Link="Shared\ServiceControl.cs" />
+  </ItemGroup>
+
+</Project>

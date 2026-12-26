@@ -135,5 +135,9 @@ public partial class DashboardPage : UserControl
             _vm.SetCardVisible(toggle.Key, toggle.IsVisible);
     }
 
-    private void OnRestartElevated(object sender, RoutedEventArgs e) => ((App)Application.Current).RestartElevated();
+    private async void OnSetUpHelper(object sender, RoutedEventArgs e)
+    {
+        if (await HelperSetup.InstallAsync())
+            ((App)Application.Current).Restart();
+    }
 }

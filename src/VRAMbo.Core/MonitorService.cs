@@ -51,11 +51,13 @@ public sealed class MonitorService : IDisposable
             : others.FirstOrDefault()?.Adapter;
         GpuName = nvidia.FirstOrDefault() ?? mainGpu?.Name ?? "GPU";
 
-        Lhm = new LhmSource(cpuSensorsActive, topology.PerformanceCoreCount, others);
+        Lhm = new LhmSource(gpu: true, cpuBoard: false, topology.PerformanceCoreCount, others);
         _processWatcher = new LlmProcessWatcher(_settings.LlmProcesses);
         _gpuProcesses = new GpuProcessSource(nvidia.FirstOrDefault() ?? mainGpu?.Name, mainGpu,
             nvidia.Count > 0 ? () => Nvml.ProcessLoad : null, _processWatcher.HarnessOf);
         var sources = new List<ISensorSource> { Nvml, Lhm, _gpuProcesses, new WindowsCounterSource(topology) };
+        if (cpuSensorsActive)
+            sources.Add(new HelperSource());
 #if DEMO
         if (Simulated != null)
             (GpuName, sources) = (Simulated.GpuName, new List<ISensorSource> { Simulated });

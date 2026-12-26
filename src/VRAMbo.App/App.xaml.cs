@@ -58,21 +58,9 @@ public partial class App : Application
         var settings = SettingsStore.Load();
         ApplyRenderMode(settings);
         Theme.Appearance.Apply(settings.Appearance);
-        var elevated = SystemIntegration.IsElevated();
 
-        if (settings.CpuSensorsEnabled && !elevated && !args.Contains("--no-elevate"))
-        {
-            ReleaseSingleInstance();
-            if (SystemIntegration.TryRelaunchElevated(string.Join(' ', args.Where(a => a != "--restart").Append("--restart"))))
-            {
-                Shutdown();
-                return;
-            }
-            // UAC declined: continue without CPU sensors.
-            AcquireSingleInstance(TimeSpan.FromSeconds(5));
-        }
-
-        var cpuActive = settings.CpuSensorsEnabled && elevated;
+        // The helper has the admin rights these sensors need; VRAMbo itself never asks for them.
+        var cpuActive = settings.CpuSensorsEnabled && SensorHelper.State != SensorHelperState.NotInstalled;
         try
         {
             _monitor = new MonitorService(settings, new VRAMboDb(VRAMboDb.DefaultPath), cpuActive);
@@ -86,7 +74,7 @@ public partial class App : Application
             return;
         }
 
-        var services = new AppServices(_monitor, settings, settings.CpuSensorsEnabled && !elevated);
+        var services = new AppServices(_monitor, settings, settings.CpuSensorsEnabled && !cpuActive);
         AppServices.Initialize(services);
 
         _tray = new TrayIcon(ShowMain, paused =>
@@ -320,18 +308,11 @@ public partial class App : Application
         Shutdown();
     }
 
-    /// <summary>Relaunches as administrator (UAC prompt) so CPU and board sensors can be read.</summary>
-    public void RestartElevated()
-    {
-        if (SystemIntegration.TryRelaunchElevated("--restart"))
-            ExitApp();
-    }
-
     public void Restart()
     {
         if (Environment.ProcessPath is not { } exe)
             return;
-        Process.Start(new ProcessStartInfo(exe, "--restart --no-elevate") { UseShellExecute = false });
+        Process.Start(new ProcessStartInfo(exe, "--restart") { UseShellExecute = false });
         ExitApp();
     }
 

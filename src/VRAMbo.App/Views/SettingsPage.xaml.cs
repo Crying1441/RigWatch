@@ -113,10 +113,18 @@ public partial class SettingsPage : UserControl
         var installed = SystemIntegration.IsPawnIoInstalled();
         var pawn = installed ? "PawnIO is installed" : "PawnIO is not installed";
         PawnIoButton.Content = installed ? "Copy the command to remove PawnIO" : "Copy the command to install PawnIO";
-        var elevated = SystemIntegration.IsElevated() ? "running as administrator" : "not running as administrator";
+        var state = SensorHelper.State;
+        var helper = state switch
+        {
+            SensorHelperState.Installed => "the sensor helper is installed",
+            SensorHelperState.Outdated => "the sensor helper is from another version of VRAMbo",
+            _ => "the sensor helper is not installed",
+        };
         var active = services.Monitor.CpuSensorsActive ? "CPU sensors are active" : "CPU sensors are inactive";
-        CpuStatusText.Text = $"{pawn}  ·  {elevated}  ·  {active}";
-        ElevateButton.Visibility = SystemIntegration.IsElevated() ? Visibility.Collapsed : Visibility.Visible;
+        CpuStatusText.Text = $"{pawn}  ·  {helper}  ·  {active}";
+        SetUpHelperButton.Content = state == SensorHelperState.Outdated ? "Update the sensor helper" : "Set up the sensor helper";
+        SetUpHelperButton.Visibility = state == SensorHelperState.Installed ? Visibility.Collapsed : Visibility.Visible;
+        RemoveHelperButton.Visibility = state == SensorHelperState.NotInstalled ? Visibility.Collapsed : Visibility.Visible;
         LmsBlockedText.Visibility = LlmModelProbe.CanRunLms ? Visibility.Collapsed : Visibility.Visible;
         PathsText.Text = $"Data: {db.Path}\nSettings: {SettingsStore.DefaultPath}";
         AboutText.Text = $"VRAMbo {typeof(App).Assembly.GetName().Version?.ToString(3)}  ·  free and open source under the MIT license";
@@ -469,25 +477,26 @@ public partial class SettingsPage : UserControl
                            && (s.CpuSensorsEnabled ? !services.Monitor.CpuSensorsActive : services.Monitor.CpuSensorsActive);
         if (!needsRestart)
             return;
+        if (s.CpuSensorsEnabled && SensorHelper.State == SensorHelperState.NotInstalled)
+        {
+            var ready = await HelperSetup.InstallAsync();
+            UpdateInfo();
+            if (!ready)
+                return;
+        }
 
         var box = new Wpf.Ui.Controls.MessageBox
         {
             Title = "Restart VRAMbo",
             Content = s.CpuSensorsEnabled
-                ? "CPU and board sensors need VRAMbo to restart as administrator. Restart now?"
+                ? "VRAMbo needs to restart to read CPU and board sensors. Restart now?"
                   + (SystemIntegration.IsPawnIoInstalled() ? "" : "\n\nPawnIO isn't installed yet, so there will be no readings until you install it.")
                 : "VRAMbo needs to restart to stop reading CPU and board sensors. Restart now?",
             PrimaryButtonText = "Restart",
             CloseButtonText = "Later",
         };
         if (await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary)
-        {
-            var app = (App)Application.Current;
-            if (s.CpuSensorsEnabled)
-                app.RestartElevated();
-            else
-                app.Restart();
-        }
+            ((App)Application.Current).Restart();
     }
 
     private void OnRevert(object sender, RoutedEventArgs e) => Load();
@@ -501,7 +510,33 @@ public partial class SettingsPage : UserControl
         SavedText.Text = $"Cleanup: rolled up {result.RolledUp}, removed {result.FineDeleted + result.HistoryDeleted + result.LongDeleted} rows";
     }
 
-    private void OnRestartElevated(object sender, RoutedEventArgs e) => ((App)Application.Current).RestartElevated();
+    private async void OnSetUpHelper(object sender, RoutedEventArgs e)
+    {
+        var ready = await HelperSetup.InstallAsync();
+        UpdateInfo();
+        var services = AppServices.Current;
+        if (ready && services.Settings.CpuSensorsEnabled && !services.Monitor.CpuSensorsActive)
+            ((App)Application.Current).Restart();
+        else if (ready)
+            SavedText.Text = "The sensor helper is ready.";
+    }
+
+    private async void OnRemoveHelper(object sender, RoutedEventArgs e)
+    {
+        var removed = await HelperSetup.RemoveAsync();
+        UpdateInfo();
+        if (!removed)
+            return;
+        var services = AppServices.Current;
+        var settings = services.Settings.Clone();
+        settings.CpuSensorsEnabled = false;
+        services.UpdateSettings(settings);
+        CpuToggle.IsChecked = false;
+        if (services.Monitor.CpuSensorsActive)
+            ((App)Application.Current).Restart();
+        else
+            SavedText.Text = "The sensor helper was removed.";
+    }
 
     private void OnCopyPawnIoCommand(object sender, RoutedEventArgs e)
     {

@@ -80,9 +80,9 @@
         <Border x:Name="CpuNotice" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource RwNoticeBrush}" BorderBrush="{DynamicResource RwNoticeEdgeBrush}" BorderThickness="1"
                 CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
             <DockPanel>
-                <ui:Button DockPanel.Dock="Right" Content="Restart as administrator" Click="OnRestartElevated" />
+                <ui:Button DockPanel.Dock="Right" Content="Set up the sensor helper" Click="OnSetUpHelper" />
                 <TextBlock Foreground="{DynamicResource RwWarnBrush}" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Text="CPU and board sensors are turned on but VRAMbo is not running as administrator, so they show n/a." />
+                           Text="CPU and board sensors are turned on, but the sensor helper that reads them isn't installed, so they show n/a." />
             </DockPanel>
         </Border>
 

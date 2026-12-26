@@ -50,7 +50,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not check the packages for known security problems.' }
     if ($audit -match '"severity"') { throw "A package has a known security problem. See: dotnet list package --vulnerable --include-transitive" }
     Write-Host 'Building...'
-    dotnet publish $project -p:PublishProfile=SingleFile -o $check --nologo -v q
+    $helper = & (Join-Path $PSScriptRoot 'build-helper.ps1') -OutDir "$check-helper"
+    if (-not $helper) { throw 'The sensor helper needs the C++ tools of Visual Studio 2022 or its Build Tools.' }
+    dotnet publish $project -p:PublishProfile=SingleFile "-p:SensorHelperExe=$helper" -o $check --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 
     $found = @(Get-ChildItem $check -Recurse -File | ForEach-Object { Find-Private $_.FullName })
@@ -68,6 +70,6 @@ try {
     Write-Host "Clean: searched for $($private.Keys -join ', '), other webhooks, drivers, demo code and packages with known security problems." -ForegroundColor Green
 }
 finally {
-    Remove-Item -LiteralPath $check -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $check, "$check-helper" -Recurse -Force -ErrorAction SilentlyContinue
 }
 Write-Host "Built $(Join-Path $OutDir 'VRAMbo.exe')"

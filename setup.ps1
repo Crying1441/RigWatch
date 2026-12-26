@@ -52,6 +52,9 @@ if ($Uninstall) {
     Remove-OldInstall
     Write-Host "Removed the app, shortcut and autostart entry."
     Write-Host "Your history is kept in $env:LOCALAPPDATA\VRAMbo (delete that folder to remove it)."
+    if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\VRAMboSensorHelper') {
+        Write-Host 'The sensor helper is still installed. The README, under "CPU, motherboard and drive temperatures", has the commands to remove it.'
+    }
     if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PawnIO') {
         Write-Host "The PawnIO driver is still on this PC. If nothing else needs it: winget uninstall --id namazso.PawnIO -e"
     }
@@ -67,8 +70,14 @@ if (-not ($sdks -match '^10\.')) {
 
 Write-Step "Publishing VRAMbo to $InstallDir"
 Stop-VRAMbo
-dotnet publish (Join-Path $root 'src\VRAMbo.App\VRAMbo.App.csproj') -p:PublishProfile=SingleFile -o $InstallDir --nologo
-if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
+$helperDir = Join-Path ([IO.Path]::GetTempPath()) "vrambo-helper-$([Guid]::NewGuid().ToString('N'))"
+try {
+    $helper = & (Join-Path $root 'tools\build-helper.ps1') -OutDir $helperDir
+    if (-not $helper) { Write-Warning 'Without the C++ tools of Visual Studio 2022, this copy cannot read CPU, motherboard and drive temperatures. Everything else works.' }
+    dotnet publish (Join-Path $root 'src\VRAMbo.App\VRAMbo.App.csproj') -p:PublishProfile=SingleFile "-p:SensorHelperExe=$helper" -o $InstallDir --nologo
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
+}
+finally { Remove-Item -LiteralPath $helperDir -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Step 'Creating Start menu shortcut'
 $shell = New-Object -ComObject WScript.Shell

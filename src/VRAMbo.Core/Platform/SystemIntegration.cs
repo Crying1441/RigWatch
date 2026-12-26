@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Principal;
 using Microsoft.Win32;
@@ -14,23 +13,6 @@ public static class SystemIntegration
     {
         using var identity = WindowsIdentity.GetCurrent();
         return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-    }
-
-    /// <summary>Starts a new elevated copy of this exe. Returns false if the user declined the UAC prompt.</summary>
-    public static bool TryRelaunchElevated(string arguments)
-    {
-        var exe = Environment.ProcessPath;
-        if (exe == null)
-            return false;
-        try
-        {
-            Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = true, Verb = "runas" });
-            return true;
-        }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            return false;
-        }
     }
 
     /// <summary>Opens File Explorer with this file or folder selected. Returns false if it doesn't exist any more.</summary>

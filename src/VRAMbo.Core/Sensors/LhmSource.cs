@@ -6,7 +6,7 @@ namespace VRAMbo.Core.Sensors;
 
 /// <summary>
 /// LibreHardwareMonitor sensors. GPU groups never need a driver. CPU, motherboard and storage groups
-/// go through PawnIO and are only opened when <c>cpuBoardEnabled</c> is true.
+/// go through PawnIO and need admin rights, so only the sensor helper opens those.
 /// </summary>
 public sealed partial class LhmSource : ISensorSource
 {
@@ -19,17 +19,17 @@ public sealed partial class LhmSource : ISensorSource
     private bool _opened;
 
     /// <param name="gpus">Graphics cards to read here because NVIDIA's own library doesn't cover them.</param>
-    public LhmSource(bool cpuBoardEnabled, int pCoreCount = 0, IReadOnlyList<GpuSlot>? gpus = null)
+    public LhmSource(bool gpu, bool cpuBoard, int pCoreCount = 0, IReadOnlyList<GpuSlot>? gpus = null)
     {
         _gpus = gpus ?? Array.Empty<GpuSlot>();
-        CpuBoardEnabled = cpuBoardEnabled;
+        CpuBoardEnabled = cpuBoard;
         _pCoreCount = pCoreCount;
         _computer = new Computer
         {
-            IsGpuEnabled = true,
-            IsCpuEnabled = cpuBoardEnabled,
-            IsMotherboardEnabled = cpuBoardEnabled,
-            IsStorageEnabled = cpuBoardEnabled,
+            IsGpuEnabled = gpu,
+            IsCpuEnabled = cpuBoard,
+            IsMotherboardEnabled = cpuBoard,
+            IsStorageEnabled = cpuBoard,
         };
         try
         {

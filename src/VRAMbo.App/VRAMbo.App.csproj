@@ -48,6 +48,11 @@
     <Resource Include="..\..\licenses\*.txt" Link="Assets\%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- Built first by tools/build-helper.ps1. Without it, Settings says that this copy can't read CPU temperatures. -->
+  <ItemGroup Condition="'$(SensorHelperExe)' != ''">
+    <EmbeddedResource Include="$(SensorHelperExe)" LogicalName="SensorHelper.exe" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(Demo)' != 'true'">
     <Compile Remove="Demo\**" />
   </ItemGroup>

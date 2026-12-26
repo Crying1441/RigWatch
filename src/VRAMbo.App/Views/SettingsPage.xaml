@@ -322,13 +322,14 @@
                             <TextBlock Text="CPU, motherboard and drive temperatures (optional)" Style="{StaticResource RwSectionTitle}" />
                         </DockPanel>
                         <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,8"
-                                   Text="Windows only allows these readings through a driver. VRAMbo doesn't include or install one: you would install PawnIO yourself and run VRAMbo as administrator. GPU, VRAM, power, CPU load and RAM work without it." />
+                                   Text="Windows only allows these readings through a driver. VRAMbo doesn't include or install one: you would install PawnIO yourself and let VRAMbo set up a small helper that has the admin rights it takes. GPU, VRAM, power, CPU load and RAM work without it." />
                         <Border Background="{DynamicResource RwNoticeBrush}" BorderBrush="{DynamicResource RwNoticeEdgeBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
                             <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource RwWarnBrush}" FontSize="12" Text="{x:Static local:SettingsPage.DriverWarning}" />
                         </Border>
                         <TextBlock x:Name="CpuStatusText" Style="{StaticResource RwCaption}" Margin="0,0,0,8" />
                         <StackPanel Orientation="Horizontal">
-                            <ui:Button x:Name="ElevateButton" Content="Restart as administrator" Click="OnRestartElevated" Margin="0,0,8,0" />
+                            <ui:Button x:Name="SetUpHelperButton" Click="OnSetUpHelper" Margin="0,0,8,0" />
+                            <ui:Button x:Name="RemoveHelperButton" Content="Remove the sensor helper" Click="OnRemoveHelper" Margin="0,0,8,0" />
                             <ui:Button x:Name="PawnIoButton" Click="OnCopyPawnIoCommand" />
                         </StackPanel>
                     </StackPanel>
