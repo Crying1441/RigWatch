@@ -8,6 +8,10 @@ Works with LM Studio, Ollama, Unsloth, Strata, Basalt and llama.cpp on NVIDIA gr
 
 <p align="center"><a href="docs/demo.mp4">Full video</a> · recorded in the app with made-up data</p>
 
+**[Download RigWatch.exe](https://github.com/Crying1441/RigWatch/releases/latest)** and run it. There is nothing to install.
+
+> RigWatch is a small weekend project, made and maintained by just me. If you find a bug or something is confusing, please [open an issue](https://github.com/Crying1441/RigWatch/issues) and I'll look at it when I can.
+
 ## Highlights
 
 - **Live token speed, with no proxy.** Read from what your LLM app already writes down, so your chat app's settings stay as they are.
@@ -74,6 +78,15 @@ In Windows, on your phone through [ntfy](https://ntfy.sh), or in Discord through
 RigWatch only watches. It never unloads a model or changes a setting on your hardware.
 
 ## Install
+
+1. Download `RigWatch.exe` from the [latest release](https://github.com/Crying1441/RigWatch/releases/latest).
+2. Put it in any folder you like and run it. It is one file and needs no installer, no .NET and no administrator rights.
+
+Windows may warn that it protected your PC, because the exe isn't signed: signing certificates cost money every year. If you're fine with that, choose **More info**, then **Run anyway**. Each release lists the file's SHA-256, which you can compare with the output of `Get-FileHash RigWatch.exe` in PowerShell. You can also build it yourself, as described below.
+
+RigWatch doesn't look for updates. To update, exit it from the tray icon and replace the file. To remove it, turn off "Start RigWatch when I sign in" in Settings if you used it, then delete the exe and the folder `%LOCALAPPDATA%\RigWatch`, which holds your history and settings.
+
+### Build it yourself
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). From the project folder:
 
