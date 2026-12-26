@@ -342,6 +342,21 @@
                         <TextBlock Style="{StaticResource RwMuted}" Margin="0,8,0,0" x:Name="PathsText" />
                     </StackPanel>
                 </Border>
+
+                <!-- About -->
+                <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel>
+                            <ui:Button x:Name="LicensesButton" DockPanel.Dock="Right" Content="Show licenses" Click="OnShowLicenses" />
+                            <StackPanel>
+                                <TextBlock Text="About" Style="{StaticResource RwSectionTitle}" />
+                                <TextBlock x:Name="AboutText" Style="{StaticResource RwCaption}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBox x:Name="LicensesText" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" Height="320" Margin="0,12,0,0"
+                                 VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
     </Grid>

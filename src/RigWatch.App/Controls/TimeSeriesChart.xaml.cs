@@ -124,6 +124,8 @@ public partial class TimeSeriesChart : UserControl
 
         MainPlot.PreviewMouseLeftButtonDown += OnPlotMouseDown;
         MainPlot.PreviewMouseMove += OnPlotMouseMove;
+        // The buttons need the room more than this note does.
+        Toolbar.SizeChanged += (_, _) => SourceText.Visibility = Toolbar.ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
         MainPlot.PreviewMouseLeftButtonUp += OnPlotMouseUp;
         MainPlot.PreviewMouseWheel += OnPlotWheel;
         MainPlot.MouseLeave += (_, _) => HideTip();

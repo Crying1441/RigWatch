@@ -55,25 +55,6 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    internal T CapturePage<T>() where T : UserControl => _pages.Values.OfType<T>().First();
-
-    internal void SaveSnapshot(string path) => SaveSnapshot(this, path);
-
-    internal static void SaveSnapshot(Window window, string path)
-    {
-        if (window.Content is not FrameworkElement root)
-            return;
-        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
-        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
-            (int)(root.ActualWidth * dpi.DpiScaleX), (int)(root.ActualHeight * dpi.DpiScaleY),
-            dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
-        bmp.Render(root);
-        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
-        using var stream = System.IO.File.Create(path);
-        encoder.Save(stream);
-    }
-
     private void OnNavChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Nav.SelectedItem is not ListBoxItem { Tag: string tag })

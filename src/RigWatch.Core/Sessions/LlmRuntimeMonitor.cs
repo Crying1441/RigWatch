@@ -62,6 +62,18 @@ public sealed partial class LlmRuntimeMonitor : IDisposable
     /// <summary>True when the loaded list was read after VRAM last changed, so the two belong together.</summary>
     public bool IsSettled(long nowMs) => _probedMs > _vramChangedMs && nowMs - _vramChangedMs > 20_000;
 
+#if DEMO
+    public void Simulate(LlmRuntimeState state, GenerationStat? reply)
+    {
+        var changed = !ReferenceEquals(state, _state);
+        _state = state;
+        if (changed)
+            Changed?.Invoke();
+        if (reply != null)
+            ReplyFinished?.Invoke(reply);
+    }
+#endif
+
     /// <summary>Call once per sample; returns immediately.</summary>
     /// <param name="busy">A model is working right now, so replies are about to finish.</param>
     public void Update(long nowMs, LlmProcessWatcher watcher, double? llmVramGb, bool busy, string lmStudioUrl, string ollamaUrl, bool readSpeed)

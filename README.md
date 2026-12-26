@@ -1,53 +1,95 @@
 # RigWatch
 
-A Windows hardware monitor for people who run LLMs on their own PC. It shows what a normal monitor shows (temperatures, power, VRAM, load, RAM), and also knows which model is loaded, how fast it is replying, what it costs to run, and whether the next model you want to try will fit.
+**See what local LLMs do to your PC.** RigWatch is a Windows hardware monitor that also knows which model is loaded, how fast it replies, what it costs to run, and whether the next one will fit.
 
-![Dashboard](docs/dashboard.png)
+Works with LM Studio, Ollama, Unsloth, Strata, Basalt and llama.cpp on NVIDIA graphics cards. AMD and Intel cards are supported too, but haven't been tested on real ones yet. Free and open source, with no account, no telemetry and no driver to install.
 
-## What it does
+[![RigWatch in motion: live dashboard, two years of history, models that fit, sessions compared, insights and the overlay](docs/demo.gif)](docs/demo.mp4)
 
-**Readings against the real maximum.** VRAM, RAM and GPU power are shown as "9.9 / 16 GB", with a bar, so a recent peak is never mistaken for the size of your card.
+<p align="center"><a href="docs/demo.mp4">Full video</a> · recorded in the app with made-up data</p>
 
-**One card for each question.** Customize lists only cards your PC can fill, grouped and explained, with no second card for a number another card already shows. More detailed readings, such as memory clock or P-core load, are in History under "More detail" and can still have alerts. History also has one entry for each line: memory is drawn in GB on its own and in % next to other readings.
+## Highlights
 
-**Token speed without a proxy.** RigWatch reads tokens per second and token counts from the logs and local status pages that LM Studio, Unsloth, Strata, Basalt and llama.cpp already have. You don't have to change where your chat app connects.
+- **Live token speed, with no proxy.** Read from what your LLM app already writes down, so your chat app's settings stay as they are.
+- **Will it fit?** A verdict on every model you have downloaded, based on what it really took once you have run it.
+- **Every run on record.** Speed, tokens, energy, electricity cost and peak temperatures. Pick two runs to compare them.
+- **Two years of history** that still shows a spike of a few seconds.
+- **Five insights** you won't find in a normal hardware monitor, from how long chats slow a model down to whether your cooler is getting dusty.
+- **Alerts** on your PC, your phone or Discord, and a small **overlay** that stays on top of other windows.
+- **Small.** About 30 MB of RAM in the tray and no VRAM, because your models need it more.
 
-**Knows which app is working.** LM Studio, Unsloth and Jan all run the same engine program, so RigWatch looks at where an engine is installed and what started it. Every session is filed under the right app, and moving from one app to another starts a new session.
+## A closer look
 
-**Always-on-top overlay.** VRAM, RAM, GPU temperature and power in a small panel over your other windows. Choose the readings, size and opacity, and let clicks pass through it. Turn it on in Settings or from the tray icon.
+### Dashboard
 
-![Overlay](docs/overlay.png)
+![Dashboard with token speed, VRAM, power, temperatures, load and RAM](docs/dashboard.png)
 
-**Models page.** See how VRAM is split between the model, other programs and free space, and get a verdict on every model you have downloaded: fits, tight, fits if you close other programs, or too big. Once you have loaded a model, the verdict uses what it really took on your PC instead of an estimate.
+VRAM, RAM and power are shown against what your PC really has, such as "8.2 / 16 GB". Drag the cards into any order, and choose which ones to show: **Customize** lists only those your PC can fill, each with a word on what it means.
 
-**LLM sessions.** Each run is recorded with its model, speed, tokens, energy, joules per token, electricity cost, peak temperatures and throttling. Filter by app, or select two sessions to compare them.
+### Will it fit?
 
-**Sessions mean LLM work.** GPU load is attributed to the runtime itself, so playing a game while LM Studio sits in the tray doesn't create a session.
+![Models page with a verdict for every downloaded model](docs/models.png)
 
-**Alerts** in Windows, on your phone through [ntfy](https://ntfy.sh), or in Discord through a webhook:
-- hot GPU core, hotspot or memory junction, and thermal throttling
-- VRAM nearly full
-- a model overflowing into system RAM, the usual reason replies suddenly become slow
+What fills your VRAM right now, and a verdict on each downloaded model: fits, tight, fits if you close other programs, or too big. It starts as an estimate and becomes a measurement once you have loaded the model.
+
+### LLM sessions
+
+![Two sessions of the same model in different apps, compared](docs/sessions-compare.png)
+
+RigWatch notices when a model starts working and files the run under the right app, even though several apps share the same engine. Playing a game while LM Studio sits in the tray doesn't count.
+
+### Insights
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/insights-speed.png" alt="Speed vs. context"><br><b>Speed vs. context:</b> how much each model slows down as a chat gets longer</td>
+    <td width="50%"><img src="docs/insights-calendar.png" alt="Usage calendar"><br><b>Usage calendar:</b> a year of days by hours, tokens or energy</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/insights-efficiency.png" alt="Efficiency"><br><b>Efficiency:</b> which app runs a model fastest, on the least energy</td>
+    <td width="50%"><img src="docs/insights-vram.png" alt="VRAM by app"><br><b>VRAM by app:</b> what filled your VRAM, and when</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/insights-heat.png" alt="Heat curve"><br><b>Heat curve:</b> temperature at the same power, month by month, to spot dust or aging thermal paste</td>
+    <td width="50%"><img src="docs/history.png" alt="History"><br><b>History:</b> zoom from two years down to one afternoon, and export to PNG or CSV</td>
+  </tr>
+</table>
+
+### Overlay
+
+<img src="docs/overlay.png" alt="Overlay with VRAM, RAM, temperature, power, load and token speed" width="186">
+
+A small panel over your other windows. Choose the readings, size and opacity, and let clicks pass through it. Turn it on in Settings or from the tray icon.
+
+### Alerts
+
+In Windows, on your phone through [ntfy](https://ntfy.sh), or in Discord through a webhook:
+
+- a hot GPU core, hotspot or memory junction, and thermal throttling
+- VRAM nearly full, or a model overflowing into system RAM, the usual reason replies suddenly become slow
 - a loaded model that nobody has used for an hour
-- your own thresholds on any sensor
-- an optional recap when a session ends
-- scheduled Discord updates at any interval from 10 seconds to 30 days, with the parts you choose: readings, peaks, sessions, energy and cost, alerts
+- your own limits on any sensor
+- a recap when a session ends, and Discord updates at any interval from 10 seconds to 30 days
 
-**History** for up to two years: 10-second detail for a week, then 5-minute and hourly rows that keep the minimum and maximum, so short spikes stay visible. Charts zoom, pan and export to PNG or CSV.
+RigWatch only watches. It never unloads a model or changes a setting on your hardware.
 
-![LLM sessions](docs/sessions.png)
+## Install
 
-**Insights.** Five graphs, each with its figures listed beside it:
-- *Speed vs. context*: how much each model slows down as a chat gets longer
-- *Usage calendar*: a year of days colored by hours, tokens or energy
-- *Efficiency*: every model by speed and energy per token, so you can see which app runs it best
-- *VRAM by app*: what filled your VRAM, and when
-- *Heat curve*: GPU temperature at each power level, month by month, to spot dust or aging thermal paste
+You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). From the project folder:
 
-![Speed vs. context](docs/insights-speed.png)
-![Usage calendar](docs/insights-calendar.png)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
 
-## Requirements
+This builds one self-contained `RigWatch.exe` in `%LOCALAPPDATA%\Programs\RigWatch` and adds a Start menu shortcut. Add `-StartWithWindows` to start it in the tray when you sign in, or `-Uninstall` to remove it.
+
+### CPU, motherboard and drive temperatures
+
+These are optional and off by default, because Windows only allows them through a kernel driver. RigWatch doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run RigWatch as administrator.
+
+Some games' anti-cheat checks which drivers are installed, even while RigWatch is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
+
+## What works with what
 
 - Windows 10 or 11, 64-bit
 - A graphics card from NVIDIA, AMD or Intel with a current driver. Integrated graphics are used when there is no card.
@@ -73,22 +115,6 @@ What each make of GPU reports:
 
 AMD and Intel support follows their drivers' documented sensors but has not been tried on a real card yet. If a reading is missing or wrong, please open an issue.
 
-## Install
-
-You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). From the project folder:
-
-```powershell
-.\setup.ps1
-```
-
-This builds one self-contained `RigWatch.exe` in `%LOCALAPPDATA%\Programs\RigWatch` and adds a Start menu shortcut. Add `-StartWithWindows` to start it in the tray when you sign in, or run `.\setup.ps1 -Uninstall` to remove it.
-
-### CPU, motherboard and drive temperatures
-
-These are optional and off by default, because Windows only allows them through a kernel driver. RigWatch doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run RigWatch as administrator.
-
-Some games' anti-cheat checks which drivers are installed, even while RigWatch is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
-
 ## Where the numbers come from
 
 | Reading | Source |
@@ -108,6 +134,7 @@ Worth knowing:
 
 - Drivers and firmware reserve a little memory, so a 16 GB card has about 15.9 GB usable. RigWatch shows the fitted size and bases percentages on the usable size. Hover over the value for both.
 - "Will it fit?" adds 1.5 GB to the file size for models you haven't loaded yet. The real figure depends on context length and architecture, which is why it is replaced by a measurement as soon as there is one.
+- History also has more detailed readings, such as memory clock or P-core load, under "More detail". They can have alerts too.
 - "Speed vs. context" needs the full length of a chat with each reply. LM Studio, Unsloth, Strata and Basalt give it; llama.cpp's `--metrics` page doesn't. If Strata's server needs a key, its log leaves the length out for prompts it read in no time, so those replies are skipped.
 - "VRAM by app" starts with version 2.3. Older history only has the total.
 - Strata and Basalt keep part of a model in RAM on purpose, so the "overflowing into system RAM" alert leaves them out.
@@ -115,7 +142,7 @@ Worth knowing:
 
 ## Memory
 
-RigWatch shares a PC with models that need every gigabyte, so it is kept small. Measured with version 2.3 on a 64 GB PC with 90 sessions of history:
+RigWatch shares a PC with models that need every gigabyte, so it is kept small. Measured with version 2.6 on a 64 GB PC with 90 sessions of history:
 
 | | RAM in use | VRAM |
 |---|---|---|
@@ -136,12 +163,21 @@ LM Studio's log stream contains reply text next to the speed figures. RigWatch k
 dotnet build
 dotnet test
 .\tools\build-release.ps1 -OutDir dist\release   # one RigWatch.exe to give to other people
-.\tools\measure-memory.ps1 -Exe dist\release\RigWatch.exe   # RAM in the tray and with the window open
+.\tools\measure-memory.ps1                      # RAM in the tray and with the window open
 ```
 
-`build-release.ps1` stops if the finished app or the repository contains a Discord webhook, your ntfy topic, user folder, PC name or git email, or a driver.
+`build-release.ps1` stops if the finished app or the repository contains a Discord webhook, your ntfy topic, user folder, PC name or git email, or if there is a driver, demo code or a package with a known security problem in the app.
 
 - `src/RigWatch.Core`: sensors, sampling, storage, alerts and LLM tracking, with no UI
 - `src/RigWatch.App`: the WPF app
+- `src/RigWatch.App/Demo`: takes the screenshots and records the video above. It isn't part of a normal build, only of one with `-p:Demo=true`.
 - `tests/RigWatch.Core.Tests`: unit tests
 - `tools/RigWatch.DemoSeed`: fills a folder with a year of made-up history. Point `RIGWATCH_DATA_DIR` at it to try the app without touching your own data.
+
+Ideas for later are in [FUTURE-IMPLEMENTATIONS.md](FUTURE-IMPLEMENTATIONS.md).
+
+## License
+
+[MIT](LICENSE). RigWatch is built on other people's open-source work, listed with its licenses in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and in the app under Settings, About.
+
+RigWatch isn't affiliated with the makers of the apps and hardware it works with.

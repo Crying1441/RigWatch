@@ -1,12 +1,14 @@
 <#
 .SYNOPSIS
-    Measures how much memory RigWatch.exe takes: in the tray, with its window open, and closed to the tray after every
-    page was opened. Takes about 70 seconds.
+    Measures how much memory RigWatch takes: in the tray, with its window open, and closed to the tray after every page
+    was opened. Takes about two minutes, half of it to build.
 
 .DESCRIPTION
-    Runs separate copies with their own temporary data folders, next to any RigWatch that is already running. One window
-    appears, because Windows doesn't draw a window that is off the screen and it would seem to need less. "In use" is what Task Manager shows as Memory: RAM only this program uses. "Reserved" also counts what
-    Windows has moved out of RAM.
+    Builds a demo version, which is the released app plus the code that can open every page by itself, into a temporary
+    folder. Runs separate copies with their own temporary data folders, next to any RigWatch that is already running. One
+    window appears, because Windows doesn't draw a window that is off the screen and it would seem to need less. "In use"
+    is what Task Manager shows as Memory: RAM only this program uses. "Reserved" also counts what Windows has moved out of
+    RAM.
 
 .PARAMETER History
     A rigwatch.db to copy, to measure with a real amount of history. Without it the history starts empty.
@@ -15,13 +17,12 @@
     Also measures with an update every 10 seconds, sent for real to the webhook saved in RigWatch.
 
 .EXAMPLE
-    .\tools\measure-memory.ps1 -Exe dist\RigWatch.exe
+    .\tools\measure-memory.ps1 -History "$env:LOCALAPPDATA\RigWatch\rigwatch.db"
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Exe, [string]$History, [switch]$SendDiscordUpdates, [int]$Seconds = 68)
+param([string]$History, [switch]$SendDiscordUpdates, [int]$Seconds = 68)
 
 $ErrorActionPreference = 'Stop'
-$Exe = (Resolve-Path $Exe).Path
 $temp = Join-Path ([IO.Path]::GetTempPath()) "rigwatch-memory-$([Guid]::NewGuid().ToString('N'))"
 $pages = 'dashboard,history-24h,history-1y,models,sessions,insights-speed,insights-calendar,insights-vram,insights-heat,events,settings'
 $cases = [ordered]@{
@@ -34,6 +35,9 @@ if ($SendDiscordUpdates) { $cases['Tray, Discord every 10 s'] = @('--minimized')
 $running = [ordered]@{}
 $before = $env:RIGWATCH_DATA_DIR
 try {
+    dotnet publish (Join-Path (Split-Path $PSScriptRoot) 'src\RigWatch.App\RigWatch.App.csproj') -p:PublishProfile=SingleFile -p:Demo=true -o (Join-Path $temp 'app') --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+    $exe = Join-Path $temp 'app\RigWatch.exe'
     foreach ($name in $cases.Keys) {
         $dir = Join-Path $temp ($name -replace '\W', '')
         New-Item -ItemType Directory -Force $dir | Out-Null
@@ -48,7 +52,7 @@ try {
         }
         $env:RIGWATCH_DATA_DIR = $dir
         $arguments = $cases[$name] | ForEach-Object { '"' + ($_ -f $dir) + '"' }
-        $running[$name] = if ($arguments) { Start-Process $Exe -ArgumentList $arguments -PassThru } else { Start-Process $Exe -PassThru }
+        $running[$name] = if ($arguments) { Start-Process $exe -ArgumentList $arguments -PassThru } else { Start-Process $exe -PassThru }
     }
     $env:RIGWATCH_DATA_DIR = $before
     Start-Sleep -Seconds $Seconds

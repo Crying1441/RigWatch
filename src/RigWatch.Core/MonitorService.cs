@@ -56,6 +56,10 @@ public sealed class MonitorService : IDisposable
         _gpuProcesses = new GpuProcessSource(nvidia.FirstOrDefault() ?? mainGpu?.Name, mainGpu,
             nvidia.Count > 0 ? () => Nvml.ProcessLoad : null, _processWatcher.HarnessOf);
         var sources = new List<ISensorSource> { Nvml, Lhm, _gpuProcesses, new WindowsCounterSource(topology) };
+#if DEMO
+        if (Simulated != null)
+            (GpuName, sources) = (Simulated.GpuName, new List<ISensorSource> { Simulated });
+#endif
 
         Ring = new RingBuffer(RingCapacity);
         _aggregator = new BucketAggregator(_settings.HistoryIntervalMinutes * 60);
@@ -100,7 +104,14 @@ public sealed class MonitorService : IDisposable
     public GenerationStat? LastReply => _lastReply;
 
     /// <summary>Programs using the GPU, largest VRAM first.</summary>
+#if DEMO
+    public IReadOnlyList<GpuProcess> GpuProcesses => Simulated?.Programs ?? _gpuProcesses.Processes;
+
+    /// <summary>Stands in for this PC and its LLM apps, so a recording never shows what really runs here.</summary>
+    public static ISimulatedPc? Simulated { get; set; }
+#else
     public IReadOnlyList<GpuProcess> GpuProcesses => _gpuProcesses.Processes;
+#endif
 
     /// <summary>The hardware maximum for a sensor, e.g. total VRAM for VRAM used.</summary>
     public SensorCapacity? Capacity(string key) => Latest is { } s ? SensorCapacity.For(key, s.Values) : null;
@@ -175,7 +186,7 @@ public sealed class MonitorService : IDisposable
 
     /// <summary>The LLM app a session would belong to right now, or null when none is running.</summary>
     private string? CurrentHarness() =>
-        GpuProcessSource.ActiveHarness(_gpuProcesses.Processes) ?? _processWatcher.Running().FirstOrDefault()?.Harness;
+        GpuProcessSource.ActiveHarness(GpuProcesses) ?? _processWatcher.Running().FirstOrDefault()?.Harness;
 
     /// <summary>Runs before a sample is finished, on the sampler thread.</summary>
     private void Enrich(long nowMs, IDictionary<string, double> values)
@@ -184,6 +195,11 @@ public sealed class MonitorService : IDisposable
         var s = _settings;
         var working = Sessions.IsWorking(new System.Collections.ObjectModel.ReadOnlyDictionary<string, double>(values))
                       || nowMs - Interlocked.Read(ref _lastReplyMs) < 5_000;
+#if DEMO
+        if (Simulated != null)
+            Runtimes.Simulate(Simulated.Models, Simulated.TakeReply());
+        else
+#endif
         Runtimes.Update(nowMs, _processWatcher, llmVram, working, s.LmStudioUrl, s.OllamaUrl, s.ReadTokenSpeed);
         if (_idleClock.Update(nowMs, llmVram >= GpuProcessSource.EngineMinGb, working) is { } idle)
             values[SensorKeys.LlmIdleMinutes] = idle;

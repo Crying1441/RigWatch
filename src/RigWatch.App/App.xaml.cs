@@ -47,6 +47,8 @@ public partial class App : Application
             return;
         }
 
+        var demo = false;
+        PrepareDemo(args, ref demo);
         var settings = SettingsStore.Load();
         ApplyRenderMode(settings);
         var elevated = SystemIntegration.IsElevated();
@@ -98,25 +100,10 @@ public partial class App : Application
         services.NavigateToHistory += (_, _, _) => ShowMain();
         services.NavigateToSession += _ => ShowMain();
 
-        var captureDir = args.SkipWhile(a => a != "--capture").Skip(1).FirstOrDefault();
-        if (captureDir != null)
+        if (!demo)
         {
-            // Render pages off-screen for automated UI checks without stealing focus.
-            var window = EnsureWindow();
-            window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.Left = -20000;
-            window.Top = 0;
-            window.ShowActivated = false;
-            window.Show();
-        }
-        else if (!args.Contains("--minimized") && !settings.StartMinimized)
-        {
-            EnsureWindow().Show();
-        }
-
-        // Not during a capture run, which must stay off the screen.
-        if (captureDir == null)
-        {
+            if (!args.Contains("--minimized") && !settings.StartMinimized)
+                EnsureWindow().Show();
             services.SettingsChanged += ApplyOverlay;
             ApplyOverlay();
         }
@@ -125,9 +112,13 @@ public partial class App : Application
         _monitor.Start();
         StartShowListener();
         StartTrimTimer();
-        if (captureDir != null)
-            _ = CaptureAsync(captureDir);
+        RunDemo();
     }
+
+    // Both are empty in a normal build. The Demo folder, which makes the screenshots, the video and the memory
+    // measurements, is only compiled with -p:Demo=true.
+    partial void PrepareDemo(string[] args, ref bool demo);
+    partial void RunDemo();
 
     /// <summary>The window (and its pages) is only built when first opened, so a tray-only session stays small.</summary>
     private MainWindow EnsureWindow()
@@ -204,87 +195,6 @@ public partial class App : Application
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern bool SetProcessWorkingSetSize(IntPtr process, nint min, nint max);
-
-    private async Task CaptureAsync(string dir)
-    {
-        void Insights(string tab)
-        {
-            _window!.Navigate("insights");
-            _window.CapturePage<Views.InsightsPage>().ShowTab(tab);
-        }
-        void Settings(Action<Views.SettingsPage> show) => show(_window!.CapturePage<Views.SettingsPage>());
-        Directory.CreateDirectory(dir);
-        var now = TimeUtil.NowMs();
-        var steps = new (string Name, Action Go)[]
-        {
-            ("dashboard", () => _window!.Navigate("dashboard")),
-            ("dashboard-expanded", () =>
-            {
-                if (_window!.CapturePage<Views.DashboardPage>().DataContext is ViewModels.DashboardViewModel vm
-                    && vm.Cards.FirstOrDefault(c => c.Key == SensorKeys.GpuVramUsed) is { } card)
-                    card.IsExpanded = true;
-            }),
-            ("models", () => _window!.Navigate("models")),
-            ("history-24h", () => _window!.Navigate("history")),
-            ("history-30d", () => _window!.CapturePage<Views.HistoryPage>().Chart.SetPreset(TimeSpan.FromDays(30))),
-            ("history-1y", () => _window!.CapturePage<Views.HistoryPage>().Chart.SetPreset(null)),
-            ("history-zoom-spike", () => _window!.CapturePage<Views.HistoryPage>().ShowRange(SensorKeys.GpuTempMemory,
-                now - 20L * 86_400_000 - 6 * 3_600_000, now - 20L * 86_400_000 + 6 * 3_600_000)),
-            ("sessions", () =>
-            {
-                _window!.Navigate("sessions");
-                var last = _monitor!.Db.QuerySessions(now - 7L * 86_400_000, now).Where(s => s.EndMs != null).MaxBy(s => s.StartMs);
-                if (last != null)
-                    _window.CapturePage<Views.SessionsPage>().Select(last.Id);
-            }),
-            ("insights-speed", () => Insights("speed")),
-            ("insights-calendar", () => Insights("calendar")),
-            ("insights-efficiency", () => Insights("efficiency")),
-            ("insights-vram", () => Insights("vram")),
-            ("insights-heat", () => Insights("heat")),
-            ("events", () => _window!.Navigate("events")),
-            ("settings", () => _window!.Navigate("settings")),
-            ("settings-alerts", () => Settings(p => p.ShowCard(p.AlertsCard, p.RulesTab))),
-            ("settings-phone", () => Settings(p => p.ShowCard(p.AlertsCard, p.PhoneTab))),
-            ("settings-discord", () => Settings(p => p.ShowCard(p.AlertsCard, p.DiscordTab))),
-            ("settings-overlay", () => Settings(p => p.ShowCard(p.OverlayCard))),
-            ("settings-llm", () => Settings(p => p.ShowCard(p.LlmCard))),
-            ("settings-power", () => Settings(p => p.ShowCard(p.PowerCard))),
-        };
-        try
-        {
-            await Task.Delay(5000);
-            // "--pages models,sessions" limits the run; pages that build on an earlier one need that one listed too.
-            var only = Environment.GetCommandLineArgs().SkipWhile(a => a != "--pages").Skip(1).FirstOrDefault()?.Split(',');
-            foreach (var (name, go) in steps.Where(s => only == null || only.Contains(s.Name)))
-            {
-                go();
-                await Task.Delay(3000);
-                _window!.SaveSnapshot(Path.Combine(dir, name + ".png"));
-            }
-            if (only == null || only.Contains("overlay"))
-            {
-                var overlay = new OverlayWindow(() => { });
-                overlay.Show();
-                overlay.Left = -20000;
-                await Task.Delay(1500);
-                RigWatch.App.MainWindow.SaveSnapshot(overlay, Path.Combine(dir, "overlay.png"));
-                overlay.Close();
-            }
-            // For tools\measure-memory.ps1: "--hold 60" keeps running that long, "--hide" with the window closed to the tray.
-            if (Environment.GetCommandLineArgs() is var all && Array.IndexOf(all, "--hold") is > 0 and var at && double.TryParse(all.ElementAtOrDefault(at + 1), out var seconds))
-            {
-                if (all.Contains("--hide"))
-                    _window!.Hide();
-                await Task.Delay(TimeSpan.FromSeconds(seconds));
-            }
-        }
-        catch (Exception ex)
-        {
-            Log(ex);
-        }
-        ExitApp();
-    }
 
     /// <summary>Windows, tooltips and context menus are separate visual roots, so each needs the app font as its default.</summary>
     private void ApplyDefaultFont()

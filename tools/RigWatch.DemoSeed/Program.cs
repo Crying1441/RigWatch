@@ -1,5 +1,6 @@
 // Fills a RigWatch database with a year of synthetic history, LLM sessions, and events so the UI can be
-// checked at every zoom level. Usage: RigWatch.DemoSeed <data-dir>  (then run RigWatch with RIGWATCH_DATA_DIR set).
+// checked at every zoom level. Usage: RigWatch.DemoSeed <data-dir>, then run RigWatch with RIGWATCH_DATA_DIR set. A demo build
+// (dotnet build -p:Demo=true) started with --simulate continues this history with live readings that are just as made up.
 using System.Diagnostics;
 using RigWatch.Core.Model;
 using RigWatch.Core.Sampling;
@@ -13,17 +14,23 @@ foreach (var f in Directory.GetFiles(dir, "rigwatch.db*"))
     File.Delete(f);
 
 var db = new RigWatchDb(dbPath);
-const string gpu = "NVIDIA GeForce RTX 5070 Ti";
+const string gpu = "NVIDIA GeForce RTX 4080";
 var sensors = new[]
 {
     new SensorInfo(SensorKeys.GpuTempCore, "GPU core", "°C", gpu, SensorCategory.Temperature),
+    new SensorInfo(SensorKeys.GpuTempHotspot, "GPU hotspot", "°C", gpu, SensorCategory.Temperature),
     new SensorInfo(SensorKeys.GpuTempMemory, "GPU memory junction", "°C", gpu, SensorCategory.Temperature),
-    new SensorInfo(SensorKeys.GpuLoadCore, "GPU load", "%", gpu, SensorCategory.Load),
-    new SensorInfo(SensorKeys.GpuPower, "GPU board power", "W", gpu, SensorCategory.Power),
+    new SensorInfo(SensorKeys.GpuLoadCore, "GPU utilization", "%", gpu, SensorCategory.Load),
+    new SensorInfo(SensorKeys.GpuPower, "GPU power", "W", gpu, SensorCategory.Power),
     new SensorInfo(SensorKeys.GpuVramUsed, "VRAM used", "GB", gpu, SensorCategory.Memory),
+    new SensorInfo(SensorKeys.GpuVramPct, "VRAM used", "%", gpu, SensorCategory.Memory),
+    new SensorInfo(SensorKeys.GpuClockCore, "GPU core clock", "MHz", gpu, SensorCategory.Clock),
     new SensorInfo(SensorKeys.GpuFanPct, "GPU fan", "%", gpu, SensorCategory.Fan),
     new SensorInfo(SensorKeys.CpuLoadTotal, "CPU load", "%", "CPU", SensorCategory.Load),
     new SensorInfo(SensorKeys.RamPct, "RAM used", "%", "Memory", SensorCategory.Memory),
+    new SensorInfo(SensorKeys.RamUsed, "RAM used", "GB", "Memory", SensorCategory.Memory),
+    new SensorInfo(SensorKeys.RamCommit, "Committed memory", "GB", "Memory", SensorCategory.Memory),
+    new SensorInfo(SensorKeys.RamCommitPct, "Committed memory", "%", "Memory", SensorCategory.Memory),
     new SensorInfo(SensorKeys.GpuVramLlm, "VRAM held by LLMs", "GB", gpu, SensorCategory.Memory),
     new SensorInfo(SensorKeys.LlmSpeed, "Token speed", "tok/s", "LLM", SensorCategory.Info),
 };
@@ -66,6 +73,9 @@ for (var day = start; day < now; day += 86_400_000)
         }
     }
 }
+sessions.RemoveAll(s => s.End > now - 3 * 3_600_000);
+// One that just ended, so the last minutes on the dashboard aren't empty.
+sessions.Add((now - 26 * 60_000, now - 1_000, "LM Studio", 0, models[0].Watts));
 sessions.Sort();
 
 // Machine off overnight on some days, leaving gaps.
@@ -114,20 +124,26 @@ for (var t = start; t <= now; t += step)
     var rendering = hour is > 15 and < 17.5 && t / 86_400_000 % 3 != 0;
     var chrome = 0.7 + 0.3 * Math.Sin(hour);
     var vram = held + chrome + 0.25 + 0.55 + (rendering ? 3.2 : 0) + N(0.05);
-    var fan = inSession ? 45 + 25 * warm + N(2) : 0;
-    var cpu = (inSession ? 18 : 6) + Math.Max(0, N(5));
-    var ram = 38 + (inSession ? 14 : 0) + N(1.5);
+    var fan = inSession ? 42 + 8 * warm + N(1) : 0;
+    var cpu = (inSession ? 17 : 6) + Math.Max(0, N(5));
+    var ram = 34 + (inSession ? 15 : 0) + N(0.6);
 
     Add(SensorKeys.GpuTempCore, core);
+    Add(SensorKeys.GpuTempHotspot, core + 10.5 + N(0.8));
     Add(SensorKeys.GpuTempMemory, mem);
     Add(SensorKeys.GpuLoadCore, Math.Clamp(load, 0, 100));
     Add(SensorKeys.GpuPower, power);
     Add(SensorKeys.GpuVramUsed, vram);
+    Add(SensorKeys.GpuVramPct, vram / 15.99 * 100);
+    Add(SensorKeys.GpuClockCore, inSession ? 2700 + N(25) : 2230 + N(20));
     Add(SensorKeys.GpuFanPct, Math.Max(0, fan));
     Add(SensorKeys.CpuLoadTotal, Math.Clamp(cpu, 0, 100));
     Add(SensorKeys.RamPct, ram);
+    Add(SensorKeys.RamUsed, ram * 0.638);
+    Add(SensorKeys.RamCommit, ram * 0.638 + 11);
+    Add(SensorKeys.RamCommitPct, (ram * 0.638 + 11) / 80 * 100);
     Add(SensorKeys.GpuVramLlm, held);
-    if (inSession && warm > 0.3 && session.App != "Ollama") Add(SensorKeys.LlmSpeed, models[session.Model].Speed * (0.85 + 0.1 * Math.Sin(t / 400_000.0)));
+    if (inSession && warm > 0.3 && session.App != "Ollama") Add(SensorKeys.LlmSpeed, models[session.Model].Speed * (0.96 - 0.22 * Math.Min(1, (t - session.Start) % 1_500_000 / 1_500_000.0) + 0.02 * Math.Sin(t / 30_000 * 2.4)));
     // As in the real thing: programs are only known by name since a while ago, and only while they hold something.
     if (t >= now - 20L * 86_400_000)
     {
@@ -218,6 +234,8 @@ foreach (var (s, e, app, m, watts) in sessions)
         db.AddEvent(new EventRecord(0, s + (e - s) / 2, EventKinds.Threshold, Severity.Warning, SensorKeys.GpuTempMemory, 95.5,
             "GPU memory junction above 95 °C for 30 s (95.5 °C)"));
 }
+foreach (var m in models)
+    db.SaveFootprint(new ModelFootprint(m.File, m.Context, m.Gb, now - 86_400_000));
 db.AddEvent(new EventRecord(0, spikeAt, EventKinds.Threshold, Severity.Critical, SensorKeys.GpuTempMemory, 104,
     "GPU memory junction reached 104 °C (critical threshold 100 °C)"));
 db.AddEvent(new EventRecord(0, spikeAt + 5_000, EventKinds.Throttle, Severity.Warning, SensorKeys.GpuThrottleThermal, 1,

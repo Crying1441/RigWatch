@@ -54,6 +54,10 @@ public sealed record PlotHover(int Index, PlotDot? Dot, Point Mouse);
 /// <summary>
 /// Draws the graphs on the Insights page: areas, lines and labelled dots on one pair of axes. The page decides what is
 /// drawn and what the tooltip says.
+/// <para>
+/// The mouse only redraws <see cref="_top"/>. There can be well over a thousand dots, and Windows usually draws them without
+/// the graphics card here, so drawing them again for every move makes the graph unusable.
+/// </para>
 /// </summary>
 public sealed class InsightPlot : FrameworkElement
 {
@@ -68,14 +72,36 @@ public sealed class InsightPlot : FrameworkElement
     private PlotAxis? _x, _y;
     private IReadOnlyList<PlotMark> _marks = Array.Empty<PlotMark>();
     private IReadOnlyList<double>? _snap;
+    private IReadOnlyList<PlotDot> _targets = Array.Empty<PlotDot>();
     private Rect _area;
     private PlotHover? _hover;
+
+    // Bottom to top, all above what OnRender draws. The faint dots are kept as a finished picture, so a tooltip that moves
+    // over them doesn't have them drawn again either.
+    private readonly Layer _faint = new(), _front = new(), _top = new();
+    private readonly Layer[] _layers;
 
     public InsightPlot()
     {
         ClipToBounds = true;
         Focusable = false;
+        _layers = new[] { _faint, _front, _top };
+        foreach (var layer in _layers)
+            AddVisualChild(layer);
     }
+
+    /// <summary>A drawing the mouse passes through, which saves searching its shapes on every move.</summary>
+    private sealed class Layer : DrawingVisual
+    {
+        protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters) => null;
+    }
+
+    protected override int VisualChildrenCount => _layers.Length;
+
+    protected override Visual GetVisualChild(int index) => _layers[index];
+
+    /// <summary>The empty parts receive the mouse too.</summary>
+    protected override HitTestResult HitTestCore(PointHitTestParameters hitTestParameters) => new PointHitTestResult(this, hitTestParameters.HitPoint);
 
     /// <summary>The mouse moved to another dot or step, or away (null).</summary>
     public event Action<PlotHover?>? Hover;
@@ -84,6 +110,7 @@ public sealed class InsightPlot : FrameworkElement
     public void Show(PlotAxis x, PlotAxis y, IReadOnlyList<PlotMark> marks, IReadOnlyList<double>? snapX = null)
     {
         (_x, _y, _marks, _snap) = (x, y, marks, snapX);
+        _targets = marks.OfType<PlotDot>().Where(d => d.Tag != null).ToList();
         if (_hover != null)
             Update(IsMouseOver ? Mouse.GetPosition(this) : null, always: true);
         InvalidateVisual();
@@ -91,7 +118,7 @@ public sealed class InsightPlot : FrameworkElement
 
     public void Clear()
     {
-        (_x, _y, _marks, _snap, _hover) = (null, null, Array.Empty<PlotMark>(), null, null);
+        (_x, _y, _marks, _snap, _targets, _hover) = (null, null, Array.Empty<PlotMark>(), null, Array.Empty<PlotDot>(), null);
         InvalidateVisual();
     }
 
@@ -114,8 +141,7 @@ public sealed class InsightPlot : FrameworkElement
                     next = new PlotHover(Enumerable.Range(0, snap.Count).MinBy(i => Math.Abs(snap[i] - at)), null, m);
                 }
             }
-            else if (_marks.OfType<PlotDot>().Where(d => d.Tag != null).Select(d => (Dot: d, Far: (At(d.At.X, d.At.Y) - m).Length)).Where(d => d.Far <= Reach)
-                         .OrderBy(d => d.Far).Select(d => d.Dot).FirstOrDefault() is { } dot)
+            else if (_targets.MinBy(d => (At(d.At.X, d.At.Y) - m).LengthSquared) is { } dot && (At(dot.At.X, dot.At.Y) - m).Length <= Reach)
             {
                 next = new PlotHover(-1, dot, m);
             }
@@ -126,7 +152,7 @@ public sealed class InsightPlot : FrameworkElement
         _hover = next;
         Hover?.Invoke(next);
         if (changed)
-            InvalidateVisual();
+            DrawTop();
     }
 
     private FormattedText Text(string text, Brush ink, double size = 11.5) =>
@@ -134,10 +160,12 @@ public sealed class InsightPlot : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        // Something must be painted for the empty parts to receive the mouse.
-        dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         if (_x == null || _y == null || ActualWidth < 120 || ActualHeight < 100)
+        {
+            foreach (var layer in _layers)
+                layer.RenderOpen().Close();
             return;
+        }
 
         var yTicks = _y.Ticks.Select(t => (t.At, Text: Text(t.Text, TickInk))).ToList();
         var ends = _marks.OfType<PlotLine>().Where(l => l.EndLabel != null).Select(l => Text(l.EndLabel!, LabelInk).Width).DefaultIfEmpty(0).Max();
@@ -177,21 +205,50 @@ public sealed class InsightPlot : FrameworkElement
             var text = Text(limit.Text, TickInk);
             dc.DrawText(text, new Point(_area.Right - text.Width - 4, y - text.Height - 2));
         }
-        if (_hover is { Index: >= 0 } h && _snap != null && h.Index < _snap.Count)
-        {
-            var x = Math.Round(At(_snap[h.Index], _y.Min).X) + 0.5;
-            dc.DrawLine(new Pen(TickInk, 1), new Point(x, _area.Top), new Point(x, _area.Bottom));
-        }
 
         // Faint dots first, so that lines and the dots that matter stay on top.
-        var dots = _marks.OfType<PlotDot>().OrderBy(d => d.Opacity).ToList();
-        foreach (var dot in dots.Where(d => d.Opacity < 1))
+        var dots = _marks.OfType<PlotDot>().ToList();
+        using (var faint = _faint.RenderOpen())
+        {
+            foreach (var kind in dots.Where(d => d.Opacity < 1).GroupBy(d => (d.Color, d.Opacity)))
+            {
+                var (color, opacity) = kind.Key;
+                var ink = Palette.Brush(Color.FromArgb((byte)Math.Round(255 * opacity), color.R, color.G, color.B));
+                foreach (var dot in kind)
+                    faint.DrawEllipse(ink, null, At(dot.At.X, dot.At.Y), dot.Radius, dot.Radius);
+            }
+        }
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        if (_faint.CacheMode is not BitmapCache cache || cache.RenderAtScale != scale)
+            _faint.CacheMode = new BitmapCache(scale);
+
+        using (var front = _front.RenderOpen())
+        {
+            foreach (var line in _marks.OfType<PlotLine>())
+                DrawLine(front, line);
+            foreach (var dot in dots.Where(d => d.Opacity >= 1))
+                DrawDot(front, dot);
+            DrawLabels(front, dots);
+        }
+        DrawTop();
+    }
+
+    /// <summary>What follows the mouse: a vertical line, or a ring around the dot.</summary>
+    private void DrawTop()
+    {
+        using var dc = _top.RenderOpen();
+        if (_hover == null || _x == null || _y == null)
+            return;
+        if (_hover.Dot is { } dot)
+        {
             DrawDot(dc, dot);
-        foreach (var line in _marks.OfType<PlotLine>())
-            DrawLine(dc, line);
-        foreach (var dot in dots.Where(d => d.Opacity >= 1))
-            DrawDot(dc, dot);
-        DrawLabels(dc, dots);
+            dc.DrawEllipse(null, new Pen(LabelInk, 1.5), At(dot.At.X, dot.At.Y), dot.Radius + 3, dot.Radius + 3);
+        }
+        else if (_snap != null && _hover.Index >= 0 && _hover.Index < _snap.Count)
+        {
+            var x = Math.Round(At(_snap[_hover.Index], _y.Min).X) + 0.5;
+            dc.DrawLine(new Pen(TickInk, 1), new Point(x, _area.Top), new Point(x, _area.Bottom));
+        }
     }
 
     private void DrawArea(DrawingContext dc, PlotArea a)
@@ -236,16 +293,8 @@ public sealed class InsightPlot : FrameworkElement
     private void DrawDot(DrawingContext dc, PlotDot dot)
     {
         var at = At(dot.At.X, dot.At.Y);
-        var active = _hover?.Dot != null && ReferenceEquals(_hover.Dot, dot);
-        if (dot.Opacity >= 1 || active)
-            dc.DrawEllipse(Surface, null, at, dot.Radius + 2, dot.Radius + 2);
-        if (dot.Opacity < 1 && !active)
-            dc.PushOpacity(dot.Opacity);
+        dc.DrawEllipse(Surface, null, at, dot.Radius + 2, dot.Radius + 2);
         dc.DrawEllipse(Palette.Brush(dot.Color), null, at, dot.Radius, dot.Radius);
-        if (dot.Opacity < 1 && !active)
-            dc.Pop();
-        if (active)
-            dc.DrawEllipse(null, new Pen(LabelInk, 1.5), at, dot.Radius + 3, dot.Radius + 3);
     }
 
     /// <summary>Each label goes where it covers nothing: right, left, above or below its dot. One that fits nowhere is left out.</summary>

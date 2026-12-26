@@ -59,17 +59,17 @@
                           HeadersVisibility="Column" GridLinesVisibility="None" SelectionChanged="OnSelectionChanged"
                           Background="Transparent" BorderThickness="0" CanUserAddRows="False">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" SortMemberPath="Record.StartMs" Width="112" />
-                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" SortMemberPath="Record.Summary.DurationSeconds" Width="86" />
-                        <DataGridTextColumn Header="App" Binding="{Binding App}" Width="88" />
-                        <DataGridTextColumn Header="Model" Binding="{Binding Label}" Width="*" MinWidth="205" />
-                        <DataGridTextColumn Header="tok/s" Binding="{Binding Speed}" SortMemberPath="Record.Summary.AvgTokensPerSecond" Width="66" />
-                        <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens}" SortMemberPath="Record.Summary.OutputTokens" Width="82" />
-                        <DataGridTextColumn Header="J / token" Binding="{Binding PerToken}" SortMemberPath="Record.Summary.JoulesPerToken" Width="82" />
-                        <DataGridTextColumn Header="Energy" Binding="{Binding Energy}" SortMemberPath="Record.Summary.EnergyWh" Width="124" />
-                        <DataGridTextColumn Header="Peak GPU / mem." Binding="{Binding PeakTemperatures}" SortMemberPath="Record.Summary.PeakGpuCore" Width="130" />
-                        <DataGridTextColumn Header="Peak VRAM" Binding="{Binding PeakVram}" SortMemberPath="Record.Summary.PeakVramGb" Width="100" />
-                        <DataGridTextColumn Header="Throttled" Binding="{Binding Throttled}" Width="92" />
+                        <DataGridTextColumn Header="Started" Binding="{Binding Started}" SortMemberPath="Record.StartMs" Width="104" MinWidth="104" />
+                        <DataGridTextColumn Header="Duration" Binding="{Binding Duration}" SortMemberPath="Record.Summary.DurationSeconds" Width="98" MinWidth="98" />
+                        <DataGridTextColumn Header="App" Binding="{Binding App}" Width="82" MinWidth="82" />
+                        <DataGridTextColumn Header="Model" Binding="{Binding Label}" Width="*" MinWidth="195" />
+                        <DataGridTextColumn Header="tok/s" Binding="{Binding Speed}" SortMemberPath="Record.Summary.AvgTokensPerSecond" Width="60" MinWidth="60" />
+                        <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens}" SortMemberPath="Record.Summary.OutputTokens" Width="74" MinWidth="74" />
+                        <DataGridTextColumn Header="J / token" Binding="{Binding PerToken}" SortMemberPath="Record.Summary.JoulesPerToken" Width="74" MinWidth="74" />
+                        <DataGridTextColumn Header="Energy" Binding="{Binding Energy}" SortMemberPath="Record.Summary.EnergyWh" Width="118" MinWidth="118" />
+                        <DataGridTextColumn Header="Peak GPU / mem." Binding="{Binding PeakTemperatures}" SortMemberPath="Record.Summary.PeakGpuCore" Width="124" MinWidth="124" />
+                        <DataGridTextColumn Header="Peak VRAM" Binding="{Binding PeakVram}" SortMemberPath="Record.Summary.PeakVramGb" Width="92" MinWidth="92" />
+                        <DataGridTextColumn Header="Throttled" Binding="{Binding Throttled}" Width="82" MinWidth="82" />
                     </DataGrid.Columns>
                 </DataGrid>
                 <TextBlock x:Name="EmptyText" Style="{StaticResource RwMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"

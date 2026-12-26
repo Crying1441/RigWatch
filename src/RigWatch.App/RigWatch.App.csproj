@@ -28,10 +28,11 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <ApplicationIcon>Assets\RigWatch.ico</ApplicationIcon>
-    <Version>2.5.0</Version>
+    <Version>2.6.0</Version>
     <Product>RigWatch</Product>
     <Description>Hardware monitor for people who run local LLMs</Description>
-    <Copyright>Crying1441</Copyright>
+    <Copyright>Copyright (c) 2026 Crying1441</Copyright>
+    <Company>Crying1441</Company>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,6 +42,14 @@
 
   <ItemGroup>
     <Resource Include="Assets\RigWatch.ico" />
+    <!-- Shown in Settings, so the licenses travel with the exe. -->
+    <Resource Include="..\..\LICENSE" Link="Assets\LICENSE" />
+    <Resource Include="..\..\THIRD-PARTY-NOTICES.md" Link="Assets\THIRD-PARTY-NOTICES.md" />
+    <Resource Include="..\..\licenses\*.txt" Link="Assets\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Demo)' != 'true'">
+    <Compile Remove="Demo\**" />
   </ItemGroup>
 
 </Project>

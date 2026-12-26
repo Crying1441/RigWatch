@@ -1,4 +1,12 @@
 <Project>
+  <PropertyGroup>
+    <!-- Warn about known security holes in the packages that our packages use, not just in our own list. -->
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+  <!-- dotnet build -p:Demo=true adds the simulated PC and the recording tools. Never in a release. -->
+  <PropertyGroup Condition="'$(Demo)' == 'true'">
+    <DefineConstants>$(DefineConstants);DEMO</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <!-- Without this the finished files contain the full path of the folder they were built in, user name included. -->
     <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>

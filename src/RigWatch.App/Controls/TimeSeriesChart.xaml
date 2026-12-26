@@ -71,7 +71,7 @@
                     <TextBlock Text="Live" />
                 </StackPanel>
             </ToggleButton>
-            <TextBlock x:Name="SourceText" DockPanel.Dock="Right" Style="{StaticResource RwMuted}" VerticalAlignment="Center"
+            <TextBlock x:Name="SourceText" DockPanel.Dock="Right" Style="{StaticResource RwMuted}" VerticalAlignment="Center" TextWrapping="NoWrap"
                        Margin="0,0,10,0" />
         </DockPanel>
 

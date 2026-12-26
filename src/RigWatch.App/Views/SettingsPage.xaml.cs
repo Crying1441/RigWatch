@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using RigWatch.Core.Model;
@@ -116,6 +117,28 @@ public partial class SettingsPage : UserControl
         CpuStatusText.Text = $"{pawn}  ·  {elevated}  ·  {active}";
         ElevateButton.Visibility = SystemIntegration.IsElevated() ? Visibility.Collapsed : Visibility.Visible;
         PathsText.Text = $"Data: {db.Path}\nSettings: {SettingsStore.DefaultPath}";
+        AboutText.Text = $"RigWatch {typeof(App).Assembly.GetName().Version?.ToString(3)}  ·  free and open source under the MIT license";
+    }
+
+    private static readonly string[] LicenseFiles =
+    {
+        "LICENSE", "THIRD-PARTY-NOTICES.md", "dotnet-runtime.txt", "wpf-ui.txt", "communitytoolkit.txt", "scottplot.txt", "skiasharp.txt", "glfw.txt",
+        "hidsharp-apache-2.0.txt", "mpl-2.0.txt", "pawnio-modules-lgpl-2.1.txt",
+    };
+
+    private void OnShowLicenses(object sender, RoutedEventArgs e)
+    {
+        if (LicensesText.Text.Length == 0)
+            LicensesText.Text = string.Join($"\n\n{new string('=', 80)}\n\n", LicenseFiles.Select(Read));
+        var show = LicensesText.Visibility != Visibility.Visible;
+        LicensesText.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        LicensesButton.Content = show ? "Hide licenses" : "Show licenses";
+
+        static string Read(string name)
+        {
+            using var reader = new StreamReader(Application.GetResourceStream(new Uri($"pack://application:,,,/Assets/{name}")).Stream);
+            return reader.ReadToEnd();
+        }
     }
 
     /// <summary>
@@ -495,14 +518,5 @@ public partial class SettingsPage : UserControl
             CloseButtonText = "Keep it off",
         };
         return await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary;
-    }
-
-    /// <summary>Scrolls to one card, optionally on one of its tabs. Used by the screenshot mode.</summary>
-    internal void ShowCard(FrameworkElement card, RadioButton? tab = null)
-    {
-        if (tab != null)
-            tab.IsChecked = true;
-        UpdateLayout();
-        Scroller.ScrollToVerticalOffset(card.TranslatePoint(new Point(), (UIElement)Scroller.Content).Y);
     }
 }

@@ -87,8 +87,6 @@ public partial class InsightsPage : UserControl
         ((RadioButton)Tabs.Children[0]).IsChecked = true;
     }
 
-    internal void ShowTab(string tag) => Tabs.Children.Cast<RadioButton>().First(t => (string)t.Tag == tag).IsChecked = true;
-
     private void Open(string tag)
     {
         _tab = tag;

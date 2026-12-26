@@ -12,7 +12,7 @@ public sealed record SessionRow(LlmSessionRecord Record)
 {
     private LlmSessionSummary S => Record.Summary;
     public string Started => TimeUtil.ToLocal(Record.StartMs).ToString("MMM d, HH:mm");
-    public string Duration => Format(TimeSpan.FromSeconds(S.DurationSeconds)) + (Record.EndMs == null ? " (live)" : "");
+    public string Duration => Format(TimeSpan.FromSeconds(S.DurationSeconds)) + (Record.EndMs == null ? ", live" : "");
     public string App => Core.Sessions.Harness.Display(Record.Process);
     public string Label => S.Model ?? "Unknown model";
     public string Speed => S.AvgTokensPerSecond is { } v ? $"{v:0.#}" : "—";
