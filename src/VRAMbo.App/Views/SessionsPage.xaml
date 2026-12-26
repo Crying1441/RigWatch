@@ -30,25 +30,25 @@
             <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
                 <StackPanel>
                     <TextBlock Text="Sessions, last 30 days" Style="{StaticResource RwMuted}" />
-                    <TextBlock x:Name="TotalSessions" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                    <TextBlock x:Name="TotalSessions" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
                 <StackPanel>
                     <TextBlock Text="Time running models" Style="{StaticResource RwMuted}" />
-                    <TextBlock x:Name="TotalTime" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                    <TextBlock x:Name="TotalTime" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
                 <StackPanel>
                     <TextBlock Text="Tokens generated" Style="{StaticResource RwMuted}" />
-                    <TextBlock x:Name="TotalTokens" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                    <TextBlock x:Name="TotalTokens" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource RwCard}" Padding="14,9" Margin="4,0">
                 <StackPanel>
                     <TextBlock Text="GPU energy" Style="{StaticResource RwMuted}" />
-                    <TextBlock x:Name="TotalEnergy" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                    <TextBlock x:Name="TotalEnergy" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}" />
                 </StackPanel>
             </Border>
         </UniformGrid>

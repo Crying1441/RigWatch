@@ -27,7 +27,12 @@ public partial class OverlayWindow : Window
         InitializeComponent();
         _open = open;
         AppServices.Current.Tick += OnTick;
-        Closed += (_, _) => AppServices.Current.Tick -= OnTick;
+        Appearance.Changed += Apply;
+        Closed += (_, _) =>
+        {
+            AppServices.Current.Tick -= OnTick;
+            Appearance.Changed -= Apply;
+        };
         Loaded += (_, _) => Place();
         Apply();
         if (AppServices.Current.Monitor.Latest is { } latest)
@@ -40,7 +45,8 @@ public partial class OverlayWindow : Window
         var s = AppServices.Current.Settings.Overlay;
         // Fully transparent pixels don't receive the mouse, so keep a trace of color while the overlay can be dragged.
         var alpha = (byte)Math.Max(s.ClickThrough ? 0 : 1, s.Opacity * 255 / 100);
-        Panel.Background = Palette.Brush(Color.FromArgb(alpha, 0x12, 0x15, 0x1B));
+        var ground = Palette.Overlay;
+        Panel.Background = Palette.Brush(Color.FromArgb(alpha, ground.R, ground.G, ground.B));
         Panel.LayoutTransform = new ScaleTransform(s.Scale / 100.0, s.Scale / 100.0);
         Cursor = s.ClickThrough ? Cursors.Arrow : Cursors.SizeAll;
         SetStyles();

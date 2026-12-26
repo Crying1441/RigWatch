@@ -24,29 +24,29 @@
         <Border Grid.Row="1" Style="{StaticResource RwCard}" Margin="0,0,0,12">
             <StackPanel>
                 <DockPanel Margin="0,0,0,10">
-                    <TextBlock x:Name="FreeText" DockPanel.Dock="Right" Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Bottom" />
-                    <TextBlock x:Name="UsedText" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                    <TextBlock x:Name="FreeText" DockPanel.Dock="Right" Foreground="{DynamicResource RwTextSecondaryBrush}" VerticalAlignment="Bottom" />
+                    <TextBlock x:Name="UsedText" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}" />
                 </DockPanel>
-                <Border Height="16" CornerRadius="5" Background="#262B36" ClipToBounds="True">
+                <Border Height="16" CornerRadius="5" Background="{DynamicResource RwTrackBrush}" ClipToBounds="True">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="LlmColumn" Width="0*" />
                             <ColumnDefinition x:Name="OtherColumn" Width="0*" />
                             <ColumnDefinition x:Name="FreeColumn" Width="1*" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Background="{StaticResource RwSessionBrush}" CornerRadius="5,0,0,5" />
-                        <Border Grid.Column="1" Background="{StaticResource RwAccentBrush}" Margin="2,0,0,0" />
+                        <Border Grid.Column="0" Background="{DynamicResource RwSessionBrush}" CornerRadius="5,0,0,5" />
+                        <Border Grid.Column="1" Background="{DynamicResource RwSecondBrush}" Margin="2,0,0,0" />
                     </Grid>
                 </Border>
                 <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-                    <Ellipse Width="8" Height="8" Fill="{StaticResource RwSessionBrush}" VerticalAlignment="Center" />
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource RwSessionBrush}" VerticalAlignment="Center" />
                     <TextBlock x:Name="LlmText" Style="{StaticResource RwCaption}" Margin="7,0,20,0" />
-                    <Ellipse Width="8" Height="8" Fill="{StaticResource RwAccentBrush}" VerticalAlignment="Center" />
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource RwSecondBrush}" VerticalAlignment="Center" />
                     <TextBlock x:Name="OtherText" Style="{StaticResource RwCaption}" Margin="7,0,20,0" />
-                    <Ellipse Width="8" Height="8" Fill="#3A4152" VerticalAlignment="Center" />
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource RwLineStrongBrush}" VerticalAlignment="Center" />
                     <TextBlock x:Name="FreeLegend" Style="{StaticResource RwCaption}" Margin="7,0,0,0" />
                 </StackPanel>
-                <TextBlock x:Name="SpillText" Foreground="{StaticResource RwWarnBrush}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+                <TextBlock x:Name="SpillText" Foreground="{DynamicResource RwWarnBrush}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
             </StackPanel>
         </Border>
 
@@ -66,7 +66,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="0,0,0,12">
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}"
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Setup}" Style="{StaticResource RwCaption}" Margin="0,3,0,0" />
                                             <TextBlock Text="{Binding Usage}" Style="{StaticResource RwCaption}" Margin="0,3,0,0" />
@@ -98,9 +98,9 @@
                                             <ColumnDefinition Width="80" />
                                         </Grid.ColumnDefinitions>
                                         <Ellipse Width="7" Height="7" Fill="{Binding Dot}" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{StaticResource RwTextBrush}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{Binding Load}" Foreground="{StaticResource RwTextMutedBrush}" TextAlignment="Right" />
-                                        <TextBlock Grid.Column="3" Text="{Binding Vram}" Foreground="{StaticResource RwTextSecondaryBrush}" TextAlignment="Right" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="{DynamicResource RwTextBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Load}" Foreground="{DynamicResource RwTextMutedBrush}" TextAlignment="Right" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Vram}" Foreground="{DynamicResource RwTextSecondaryBrush}" TextAlignment="Right" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -143,7 +143,7 @@
                             <DataGridTemplateColumn Header="Location" SortMemberPath="File" Width="140">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding Location}" Foreground="{StaticResource RwTextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                        <TextBlock Text="{Binding Location}" Foreground="{DynamicResource RwTextSecondaryBrush}" TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding LocationTip}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>

@@ -17,12 +17,14 @@
             </StackPanel>
             <StackPanel>
                 <TextBlock Text="Settings" Style="{StaticResource RwPageTitle}" />
-                <TextBlock Text="Changes apply when you press Save." Style="{StaticResource RwMuted}" Margin="0,2,0,0" />
+                <TextBlock Text="Apart from the appearance, changes apply when you press Save." Style="{StaticResource RwMuted}" Margin="0,2,0,0" />
             </StackPanel>
         </DockPanel>
 
         <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,8,24">
             <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+
+                <local:AppearanceSection x:Name="AppearanceCard" Margin="0,0,0,14" />
 
                 <!-- Sampling and history -->
                 <Border Style="{StaticResource RwCard}" Margin="0,0,0,14">
@@ -78,7 +80,7 @@
                 <Border x:Name="AlertsCard" Style="{StaticResource RwCard}" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="Alerts" Style="{StaticResource RwSectionTitle}" />
-                        <Border Background="#12151D" CornerRadius="8" Padding="3" HorizontalAlignment="Left" Margin="0,2,0,14">
+                        <Border Background="{DynamicResource RwWellBrush}" CornerRadius="8" Padding="3" HorizontalAlignment="Left" Margin="0,2,0,14">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="RulesTab" GroupName="AlertTabs" Style="{StaticResource RwSegment}" FontSize="13" Padding="16,7"
                                              Content="Alert rules" IsChecked="True" Checked="OnAlertTab" />
@@ -123,7 +125,7 @@
                                             </Grid.ColumnDefinitions>
                                             <ui:ToggleSwitch IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource RwTextBrush}" />
+                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource RwTextBrush}" />
                                                 <TextBlock Text="{Binding SensorKey}" Style="{StaticResource RwMuted}" FontSize="11" />
                                             </StackPanel>
                                             <TextBox Grid.Column="2" Text="{Binding Threshold, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0" />
@@ -197,10 +199,10 @@
                                 </StackPanel>
                             </WrapPanel>
 
-                            <Border Height="1" Background="#262B36" Margin="0,14" />
+                            <Border Height="1" Background="{DynamicResource RwBorderBrush}" Margin="0,14" />
                             <DockPanel>
                                 <ui:ToggleSwitch x:Name="UpdatesToggle" DockPanel.Dock="Right" />
-                                <TextBlock Text="Scheduled updates" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
+                                <TextBlock Text="Scheduled updates" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}" />
                             </DockPanel>
                             <TextBlock Style="{StaticResource RwCaption}" Margin="0,2,0,10"
                                        Text="Posts a summary on a schedule, even when nothing is wrong." />
@@ -228,7 +230,7 @@
                                 <TextBlock x:Name="NextUpdateText" Style="{StaticResource RwMuted}" Margin="0,6,0,0" />
                             </StackPanel>
 
-                            <Border Height="1" Background="#262B36" Margin="0,14" />
+                            <Border Height="1" Background="{DynamicResource RwBorderBrush}" Margin="0,14" />
                             <CheckBox x:Name="DiscordPcNameCheck" Content="Show this PC's name in messages" />
                             <WrapPanel Margin="0,12,0,0">
                                 <ui:Button x:Name="TestDiscordButton" Content="Send test message" Icon="{ui:SymbolIcon Send20}" Click="OnTestDiscord" Margin="0,0,8,0" />
@@ -319,8 +321,8 @@
                         </DockPanel>
                         <TextBlock Style="{StaticResource RwCaption}" Margin="0,0,0,8"
                                    Text="Windows only allows these readings through a driver. VRAMbo doesn't include or install one: you would install PawnIO yourself and run VRAMbo as administrator. GPU, VRAM, power, CPU load and RAM work without it." />
-                        <Border Background="#1E1B12" BorderBrush="#4A3D14" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
-                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource RwWarnBrush}" FontSize="12" Text="{x:Static local:SettingsPage.DriverWarning}" />
+                        <Border Background="{DynamicResource RwNoticeBrush}" BorderBrush="{DynamicResource RwNoticeEdgeBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,10">
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource RwWarnBrush}" FontSize="12" Text="{x:Static local:SettingsPage.DriverWarning}" />
                         </Border>
                         <TextBlock x:Name="CpuStatusText" Style="{StaticResource RwCaption}" Margin="0,0,0,8" />
                         <StackPanel Orientation="Horizontal">

@@ -37,7 +37,7 @@
                     </DockPanel>
                     <Popup x:Name="SavePopup" Placement="Bottom" PlacementTarget="{Binding ElementName=ViewsCombo}"
                            StaysOpen="False" AllowsTransparency="True" VerticalOffset="4">
-                        <Border Background="#1B1F27" BorderBrush="{StaticResource RwBorderBrush}" BorderThickness="1"
+                        <Border Background="{DynamicResource RwRaisedBrush}" BorderBrush="{DynamicResource RwBorderBrush}" BorderThickness="1"
                                 CornerRadius="10" Padding="12" Width="240">
                             <StackPanel>
                                 <TextBlock Text="View name" Style="{StaticResource RwCaption}" />

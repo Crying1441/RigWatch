@@ -65,9 +65,9 @@ public sealed class InsightPlot : FrameworkElement
     private const double Reach = 24;
 
     private static readonly Typeface Face = new(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-    private static readonly Brush Surface = Palette.Brush(Palette.Card);
-    private static readonly Brush TickInk = Palette.Brush(Palette.TextSecondary);
-    private static readonly Brush LabelInk = Palette.Brush(Palette.Text);
+    private static Brush Surface => Palette.Brush(Palette.Card);
+    private static Brush TickInk => Palette.Brush(Palette.TextSecondary);
+    private static Brush LabelInk => Palette.Brush(Palette.Text);
 
     private PlotAxis? _x, _y;
     private IReadOnlyList<PlotMark> _marks = Array.Empty<PlotMark>();

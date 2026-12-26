@@ -1,3 +1,4 @@
+using VRAMbo.App.Theme;
 using Wpf.Ui.Controls;
 
 namespace VRAMbo.App.Views;
@@ -9,8 +10,13 @@ public partial class ChartWindow : FluentWindow
     {
         InitializeComponent();
         Title = $"{title} · VRAMbo";
+        FollowLook();
+        Appearance.Changed += FollowLook;
+        Closed += (_, _) => Appearance.Changed -= FollowLook;
         TitleBarControl.Title = $"{title}  ·  VRAMbo";
         Chart.SetSeries(keys);
         Chart.SetPreset(TimeSpan.FromHours(1));
     }
+
+    private void FollowLook() => Icon = AppIcon.ForWindow(Appearance.Settings.Icon, Appearance.Settings.IconTone);
 }

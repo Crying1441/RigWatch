@@ -20,6 +20,7 @@ Works with LM Studio, Ollama, Unsloth, Strata, Basalt and llama.cpp on NVIDIA gr
 - **Two years of history** that still shows a spike of a few seconds.
 - **Five insights** you won't find in a normal hardware monitor, from how long chats slow a model down to whether your cooler is getting dusty.
 - **Alerts** on your PC, your phone or Discord, and a small **overlay** that stays on top of other windows.
+- **Looks the way you like.** Five sets of colors, five icons, four menus, and a glow that turns red when your card gets too hot.
 - **Small.** About 30 MB of RAM in the tray and no VRAM, because your models need it more.
 
 ## A closer look
@@ -29,6 +30,12 @@ Works with LM Studio, Ollama, Unsloth, Strata, Basalt and llama.cpp on NVIDIA gr
 ![Dashboard with token speed, VRAM, power, temperatures, load and RAM](docs/dashboard.png)
 
 VRAM, RAM and power are shown against what your PC really has, such as "8.2 / 16 GB". Drag the cards into any order, and choose which ones to show: **Customize** lists only those your PC can fill, each with a word on what it means.
+
+### Make it yours
+
+![The dashboard in four looks: Jungle night, Blue board, Quiet gray and Daylight](docs/looks.png)
+
+Pick a ready-made look in **Settings, Appearance**, or mix your own: colors, icon and icon color, circuit lines in the background, and a dashboard with your graphics memory on top or with separate cards. The menu can be full, icons only, tabs on top, or hidden. The button at the top left switches it, and you can drag its edge. The **heat glow** is a light at the bottom of the window that stays faint while your card is cool, turns amber as it warms up, and red when it is too hot.
 
 ### Will it fit?
 

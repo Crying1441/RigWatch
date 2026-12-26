@@ -279,7 +279,7 @@ public partial class InsightsPage : UserControl
             var used = days.Values.ToList();
             var busiest = used.MaxBy(Value)!;
             Headline.Text = $"Models ran on {used.Count} {(used.Count == 1 ? "day" : "days")} in the past year";
-            Note.Text = "Brighter means more. Click a day to see it in History."
+            Note.Text = $"{(Appearance.Look.IsLight ? "Darker" : "Brighter")} means more. Click a day to see it in History."
                         + (metric == 1 && used.All(d => d.Tokens <= 0) ? " No token counts yet: sessions from before VRAMbo 2.0 don't have them." : "");
             Empty.Visibility = PlotPanel.Visibility = Visibility.Collapsed;
             CalendarPanel.Visibility = Visibility.Visible;

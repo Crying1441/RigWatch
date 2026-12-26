@@ -2,102 +2,112 @@
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:controls="clr-namespace:VRAMbo.App.Controls"
                  Title="VRAMbo" Icon="/Assets/VRAMbo.ico" Width="1440" Height="900" MinWidth="1040" MinHeight="640"
                  WindowBackdropType="Mica" ExtendsContentIntoTitleBar="True" WindowCornerPreference="Round"
                  WindowStartupLocation="CenterScreen" FontFamily="{StaticResource RwFont}">
-    <Grid Background="#F20F1115">
+    <Grid Background="{DynamicResource RwGroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="MenuColumn" Width="216" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="VRAMbo" />
+        <!-- Behind the pages: their surface, then the circuit lines and the heat glow over everything. -->
+        <Border x:Name="PageSurface" Grid.Row="1" Grid.Column="1" Background="{DynamicResource RwPageBrush}" CornerRadius="12,0,0,0"
+                BorderBrush="{DynamicResource RwPageEdgeBrush}" BorderThickness="1,1,0,0" />
+        <controls:Backdrop x:Name="Backdrop" Grid.RowSpan="2" Grid.ColumnSpan="2" />
 
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="216" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- Navigation rail. -->
-            <DockPanel Grid.Column="0" Margin="12,4,8,14">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,4,0,18">
-                    <Border Width="30" Height="30" CornerRadius="8">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#22D3EE" Offset="0" />
-                                <GradientStop Color="#A78BFA" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                        <ui:SymbolIcon Symbol="Temperature20" FontSize="18" Foreground="#0F1115" />
-                    </Border>
-                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="VRAMbo" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" />
-                        <TextBlock Text="Hardware and LLM thermals" FontSize="10.5" Foreground="{StaticResource RwTextMutedBrush}" />
+        <ui:TitleBar x:Name="TitleBarControl" Grid.Row="0" Grid.ColumnSpan="2">
+            <ui:TitleBar.Header>
+                <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
+                    <Button x:Name="MenuButton" Style="{StaticResource RwIconButton}" Width="38" Height="34" Padding="0" VerticalAlignment="Center"
+                            AutomationProperties.Name="Menu size" Click="OnMenuButton">
+                        <Path Data="M0 .5H16M0 6.5H16M0 12.5H16" Stroke="{DynamicResource RwTextSecondaryBrush}" StrokeThickness="1.3" SnapsToDevicePixels="True" />
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="MenuChoices" Opened="OnMenuChoicesOpened">
+                                <MenuItem Header="Full menu" Tag="Full" Click="OnMenuChoice" />
+                                <MenuItem Header="Icons only" Tag="Slim" Click="OnMenuChoice" />
+                                <MenuItem Header="Hidden" Tag="Hidden" Click="OnMenuChoice" />
+                                <MenuItem Header="Tabs on top" Tag="Top" Click="OnMenuChoice" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <!-- The name moves the window, like the rest of the title bar. -->
+                    <StackPanel x:Name="Brand" Orientation="Horizontal" Background="Transparent" Margin="8,0,14,0" MouseLeftButtonDown="OnBrandMouseDown">
+                        <Image x:Name="Logo" Width="24" Height="24" VerticalAlignment="Center" />
+                        <TextBlock Text="VRAMbo" Margin="9,0,0,1" FontFamily="{DynamicResource RwDisplayFont}" FontSize="16" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource RwTextBrush}" />
                     </StackPanel>
+                    <Border x:Name="TabsHost" />
                 </StackPanel>
+            </ui:TitleBar.Header>
+            <ui:TitleBar.TrailingContent>
+                <StackPanel x:Name="TopStatus" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0" Visibility="Collapsed">
+                    <Ellipse x:Name="TopStatusDot" Width="8" Height="8" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TopStatusText" Margin="8,0,0,0" FontSize="12.5" Foreground="{DynamicResource RwTextSecondaryBrush}" VerticalAlignment="Center" />
+                </StackPanel>
+            </ui:TitleBar.TrailingContent>
+        </ui:TitleBar>
 
-                <Border DockPanel.Dock="Bottom" Background="#151820" CornerRadius="10" Padding="12,10">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource RwOkBrush}" VerticalAlignment="Center" />
-                            <TextBlock x:Name="StatusText" Text="Sampling" Margin="8,0,0,0" FontSize="12" Foreground="{StaticResource RwTextBrush}" />
-                        </StackPanel>
-                        <TextBlock x:Name="StatusDetail" Style="{StaticResource RwMuted}" FontSize="11" Margin="16,3,0,0" />
+        <!-- Side menu. The list itself moves up into the title bar for tabs. -->
+        <DockPanel x:Name="Rail" Grid.Row="1" Grid.Column="0" Margin="12,8,8,14">
+            <Border x:Name="StatusBox" DockPanel.Dock="Bottom" Background="{DynamicResource RwStatusBoxBrush}" CornerRadius="10" Padding="12,10" Margin="0,10,0,0">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{DynamicResource RwOkBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="StatusText" Text="Sampling" Margin="8,0,0,0" FontSize="12" Foreground="{DynamicResource RwTextBrush}" />
                     </StackPanel>
-                </Border>
-
-                <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource RwNavItem}"
-                         SelectionChanged="OnNavChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBoxItem Tag="dashboard">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="Board24" FontSize="18" />
-                            <TextBlock Text="Dashboard" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="history">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="ChartMultiple24" FontSize="18" />
-                            <TextBlock Text="History" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="models">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="Cube24" FontSize="18" />
-                            <TextBlock Text="Models" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="sessions">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="BrainCircuit24" FontSize="18" />
-                            <TextBlock Text="LLM sessions" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="insights">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="DataTrending24" FontSize="18" />
-                            <TextBlock Text="Insights" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="events">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="Alert24" FontSize="18" />
-                            <TextBlock Text="Events" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListBoxItem>
-                    <ListBoxItem Tag="settings">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:SymbolIcon Symbol="Settings24" FontSize="18" />
-                            <TextBlock Text="Settings" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListBoxItem>
-                </ListBox>
-            </DockPanel>
-
-            <Border Grid.Column="1" Background="{StaticResource RwBackgroundBrush}" CornerRadius="12,0,0,0"
-                    BorderBrush="#1B1F28" BorderThickness="1,1,0,0">
-                <ContentControl x:Name="PageHost" />
+                    <TextBlock x:Name="StatusDetail" Style="{StaticResource RwMuted}" FontSize="11" Margin="16,3,0,0" TextWrapping="NoWrap" />
+                </StackPanel>
             </Border>
-        </Grid>
+
+            <Border x:Name="RailHost">
+                <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource RwNavItem}" Tag="Vertical"
+                         SelectionChanged="OnNavChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <controls:NavPanel Orientation="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="{Binding Symbol}" FontSize="18" Visibility="{Binding ShowsSymbol, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock x:Name="Label" Text="{Binding Name}" Margin="12,0,0,0" FontSize="14" VerticalAlignment="Center"
+                                           Visibility="{Binding ShowsName, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding ShowsSymbol}" Value="False">
+                                    <Setter TargetName="Label" Property="Margin" Value="0" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+        </DockPanel>
+
+        <!-- Drag to make the menu wider, narrower, or go away. -->
+        <Thumb x:Name="MenuEdge" Grid.Row="1" Grid.Column="0" Width="7" HorizontalAlignment="Right" Margin="0,8,-3,14" Cursor="SizeWE" Focusable="False"
+               Panel.ZIndex="1" ToolTip="Drag to resize the menu" DragStarted="OnMenuDragStarted" DragDelta="OnMenuDragged" DragCompleted="OnMenuDropped">
+            <Thumb.Template>
+                <ControlTemplate TargetType="Thumb">
+                    <Border Background="Transparent">
+                        <Border x:Name="Line" Width="2" CornerRadius="1" Background="{DynamicResource RwAccentBrush}" Opacity="0" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Line" Property="Opacity" Value="0.6" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Thumb.Template>
+        </Thumb>
+
+        <ContentControl x:Name="PageHost" Grid.Row="1" Grid.Column="1" Focusable="False" />
     </Grid>
 </ui:FluentWindow>

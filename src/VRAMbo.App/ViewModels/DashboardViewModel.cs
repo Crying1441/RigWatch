@@ -30,6 +30,7 @@ public sealed partial class DashboardViewModel : ObservableObject
 {
     public ObservableCollection<CardViewModel> Cards { get; } = new();
     public ObservableCollection<CardGroup> CardGroups { get; } = new();
+    private bool _listedMemoryFirst;
 
     /// <summary>A session is running or a model is loaded, so the LLM strip has something to say.</summary>
     [ObservableProperty] private bool _sessionActive;
@@ -45,6 +46,10 @@ public sealed partial class DashboardViewModel : ObservableObject
         var expanded = Cards.Where(c => c.IsExpanded).Select(c => c.Key).ToHashSet();
         Cards.Clear();
         var offered = CardCatalog.Offer(services.Monitor.Sensors.Values.ToList(), services.Settings.ReadTokenSpeed);
+        // Not a second time below the part that already shows them, unless this PC can't fill that part.
+        var memoryFirst = Theme.Appearance.Settings.Dashboard == DashboardLayout.MemoryFirst;
+        if (memoryFirst && offered.Any(o => o.Key == SensorKeys.GpuVramUsed))
+            offered = offered.Where(o => !Controls.MemoryHero.Keys.Contains(o.Key)).ToList();
         var keys = offered.Select(o => o.Key).ToHashSet();
         foreach (var card in services.Settings.DashboardCards.Where(c => c.Visible && keys.Contains(c.Key)))
         {
@@ -56,7 +61,7 @@ public sealed partial class DashboardViewModel : ObservableObject
 
         var visible = services.Settings.DashboardCards.Where(c => c.Visible).Select(c => c.Key).ToHashSet();
         var toggles = CardGroups.SelectMany(g => g.Cards).ToList();
-        if (toggles.Select(t => t.Key).SequenceEqual(offered.Select(o => o.Key)))
+        if (memoryFirst == _listedMemoryFirst && toggles.Select(t => t.Key).SequenceEqual(offered.Select(o => o.Key)))
         {
             // Same list as before: only the ticks can have changed, and the open menu keeps its place.
             foreach (var t in toggles)
@@ -64,10 +69,11 @@ public sealed partial class DashboardViewModel : ObservableObject
         }
         else
         {
+            _listedMemoryFirst = memoryFirst;
             CardGroups.Clear();
             foreach (var group in offered.GroupBy(o => o.Group))
                 CardGroups.Add(new CardGroup(group.Key, group.Select(o => services.Monitor.Sensor(o.Key) is { } s
-                    ? new CardToggle(o.Key, s.Name, s.Unit, o.Why, visible.Contains(o.Key))
+                    ? new CardToggle(o.Key, (memoryFirst ? CardCatalog.PlainName(o.Key) : null) ?? s.Name, s.Unit, o.Why, visible.Contains(o.Key))
                     : new CardToggle(o.Key, "Token speed", "tok/s", o.Why, visible.Contains(o.Key))).ToList()));
         }
 

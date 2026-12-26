@@ -80,6 +80,14 @@ public sealed class AppServices
         UpdateSettings(settings);
     }
 
+    /// <summary>Changes only how the app looks, right away. Nothing that is measured depends on it.</summary>
+    public void UpdateAppearance(Action<AppearanceSettings> change)
+    {
+        change(Settings.Appearance);
+        SettingsStore.Save(Settings);
+        Theme.Appearance.Apply(Settings.Appearance);
+    }
+
     /// <summary>Remembers where the overlay was dropped. Nothing else depends on it, so nobody is notified.</summary>
     public void SaveOverlayPosition(double left, double top)
     {

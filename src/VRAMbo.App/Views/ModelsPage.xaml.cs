@@ -93,7 +93,7 @@ public partial class ModelsPage : UserControl
         NothingLoaded.Visibility = state.Loaded.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         ProgramList.ItemsSource = monitor.GpuProcesses.Where(p => p.DedicatedGb >= 0.02).Take(MaxPrograms)
-            .Select(p => new ProgramRow(p.Harness is { } app && !p.Name.StartsWith(app, StringComparison.OrdinalIgnoreCase) ? $"{p.Name} ({app})" : p.Name, Palette.Brush(p.IsLlm ? Palette.Session : Palette.Cyan),
+            .Select(p => new ProgramRow(p.Harness is { } app && !p.Name.StartsWith(app, StringComparison.OrdinalIgnoreCase) ? $"{p.Name} ({app})" : p.Name, Palette.Brush(p.IsLlm ? Palette.Session : Palette.Second),
                 p.LoadPct is >= 1 ? $"{p.LoadPct:0}% load" : "", p.DedicatedGb >= 1 ? $"{p.DedicatedGb:0.0} GB" : $"{p.DedicatedGb * 1024:0} MB"))
             .ToList();
 

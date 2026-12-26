@@ -60,6 +60,9 @@ internal sealed class DemoPc : ISimulatedPc
         new(SensorKeys.RamCommitLimit, "Commit limit", "GB", Memory, SensorCategory.Info),
     };
 
+    /// <summary>Degrees on top of what the made-up card would have, to see how the app looks when it is hot.</summary>
+    public double Hotter { get; init; }
+
     public IReadOnlyList<GpuProcess> Programs { get; private set; } = Array.Empty<GpuProcess>();
 
     public LlmRuntimeState Models { get; } = new(
@@ -101,9 +104,10 @@ internal sealed class DemoPc : ISimulatedPc
         var ram = 31.4 + 0.5 * Math.Sin(t / 25) + N(0.1);
 
         void Put(string key, double value) => values[key] = value;
-        Put(SensorKeys.GpuTempCore, _core + N(0.3));
-        Put(SensorKeys.GpuTempHotspot, _core + 10.5 + N(0.5));
-        Put(SensorKeys.GpuTempMemory, _core + 13 + N(0.4));
+        var core = _core + Hotter;
+        Put(SensorKeys.GpuTempCore, core + N(0.3));
+        Put(SensorKeys.GpuTempHotspot, core + 10.5 + N(0.5));
+        Put(SensorKeys.GpuTempMemory, core + 13 + N(0.4));
         Put(SensorKeys.GpuLoadCore, load);
         Put(SensorKeys.GpuLoadLlm, Math.Max(0, load - 2));
         Put(SensorKeys.GpuLoadMemCtrl, load * 0.72);

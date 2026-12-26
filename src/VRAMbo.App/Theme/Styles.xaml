@@ -3,6 +3,10 @@
                     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                     xmlns:theme="clr-namespace:VRAMbo.App.Theme">
 
+    <!-- The colors and the font of titles are in Look.cs. They change while the app runs, so they need DynamicResource. -->
+    <FontFamily x:Key="RwFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <CornerRadius x:Key="RwCardRadius">10</CornerRadius>
+
     <!--
         One size for every standard input so buttons, combo boxes and text boxes line up in any row.
         Compact chart toolbars use RwSegment / RwIconButton instead.
@@ -52,7 +56,7 @@
     <Style x:Key="RwGridHeader" TargetType="DataGridColumnHeader">
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="DataGridColumnHeader">
@@ -65,7 +69,7 @@
     </Style>
     <Style x:Key="RwGridRow" TargetType="DataGridRow">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
         <Setter Property="MinHeight" Value="34" />
         <Setter Property="Margin" Value="0,1" />
         <Setter Property="Cursor" Value="Hand" />
@@ -76,15 +80,15 @@
                         <Grid>
                             <DataGridCellsPresenter ItemsPanel="{TemplateBinding ItemsPanel}" />
                             <Border x:Name="Pill" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left"
-                                    Background="{StaticResource RwAccentBrush}" Visibility="Collapsed" />
+                                    Background="{DynamicResource RwAccentBrush}" Visibility="Collapsed" />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1A1E26" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1F2430" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwSelectedBrush}" />
                             <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -94,7 +98,7 @@
     </Style>
     <Style x:Key="RwGridCell" TargetType="DataGridCell">
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -119,68 +123,99 @@
         <Setter Property="Height" Value="34" />
         <Setter Property="CornerRadius" Value="17" />
         <Setter Property="Padding" Value="14,0" />
-        <Setter Property="Background" Value="#1C2029" />
-        <Setter Property="BorderBrush" Value="{StaticResource RwBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource RwPillBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource RwBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <!-- Card surface used by every panel. -->
     <Style x:Key="RwCard" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource RwCardBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource RwBorderBrush}" />
+        <Setter Property="Background" Value="{DynamicResource RwCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource RwBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource RwCardRadius}" />
         <Setter Property="Padding" Value="16" />
     </Style>
 
     <Style x:Key="RwPageTitle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource RwDisplayFont}" />
+        <Setter Property="FontFamily" Value="{DynamicResource RwDisplayFont}" />
         <Setter Property="FontSize" Value="24" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
     </Style>
 
     <Style x:Key="RwSectionTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="15" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
         <Setter Property="Margin" Value="0,0,0,8" />
     </Style>
 
     <Style x:Key="RwCaption" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource RwTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextSecondaryBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style x:Key="RwMuted" TargetType="TextBlock" BasedOn="{StaticResource RwCaption}">
-        <Setter Property="Foreground" Value="{StaticResource RwTextMutedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextMutedBrush}" />
     </Style>
 
     <!-- Left navigation rail. -->
     <Style x:Key="RwNavItem" TargetType="ListBoxItem">
-        <Setter Property="Foreground" Value="{StaticResource RwTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextSecondaryBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Margin" Value="0,2" />
+        <Setter Property="ToolTip" Value="{Binding Tip}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
                     <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="12,9">
                         <Grid>
                             <Border x:Name="Pill" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left"
-                                    Margin="-12,0,0,0" Background="{StaticResource RwAccentBrush}" Visibility="Collapsed" />
+                                    Margin="-12,0,0,0" Background="{DynamicResource RwAccentBrush}" Visibility="Collapsed" />
                             <ContentPresenter />
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1A1E26" />
-                            <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1F2430" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwSelectedBrush}" />
                             <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
-                            <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwSelectedInkBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The same pages as tabs in the title bar. -->
+    <Style x:Key="RwNavTab" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource RwTextSecondaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="ToolTip" Value="{Binding Tip}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd" Background="Transparent" Padding="13,0">
+                        <Grid Height="48">
+                            <ContentPresenter VerticalAlignment="Center" />
+                            <Border x:Name="Line" Height="3" CornerRadius="1.5" VerticalAlignment="Bottom" Background="{DynamicResource RwAccentBrush}" Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -190,7 +225,7 @@
 
     <!-- Segmented timeframe buttons and small toolbar toggles. -->
     <Style x:Key="RwSegment" TargetType="ToggleButton">
-        <Setter Property="Foreground" Value="{StaticResource RwTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextSecondaryBrush}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Padding" Value="10,5" />
@@ -203,12 +238,12 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#202533" />
-                            <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwSegmentHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#26314A" />
-                            <Setter Property="Foreground" Value="{StaticResource RwAccentBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwSegmentBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwSegmentInkBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -219,8 +254,37 @@
         </Setter>
     </Style>
 
+    <!-- A picture to choose, such as an icon or a look. -->
+    <Style x:Key="RwTile" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource RwTextSecondaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,8,8" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd" Background="Transparent" BorderBrush="{DynamicResource RwBorderBrush}" BorderThickness="2" CornerRadius="9" Padding="5">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource RwLineStrongBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource RwAccentBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="RwIconButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource RwTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextSecondaryBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Padding" Value="6" />
         <Setter Property="Template">
@@ -231,8 +295,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#232836" />
-                            <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RwSegmentHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -242,14 +306,14 @@
 
     <!-- Legend chip: click to show or hide a series. -->
     <Style x:Key="RwChip" TargetType="ToggleButton">
-        <Setter Property="Foreground" Value="{StaticResource RwTextBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource RwTextBrush}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Margin" Value="0,0,6,6" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
-                    <Border x:Name="Bd" Background="#1C2029" BorderBrush="{StaticResource RwBorderBrush}" BorderThickness="1"
+                    <Border x:Name="Bd" Background="{DynamicResource RwPillBrush}" BorderBrush="{DynamicResource RwBorderBrush}" BorderThickness="1"
                             CornerRadius="12" Padding="9,3">
                         <ContentPresenter />
                     </Border>
@@ -258,7 +322,7 @@
                             <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="#3A4152" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource RwLineStrongBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -275,7 +339,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
-                        <Border x:Name="PART_Track" Background="#262B36" CornerRadius="2.5" />
+                        <Border x:Name="PART_Track" Background="{DynamicResource RwTrackBrush}" CornerRadius="2.5" />
                         <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2.5" HorizontalAlignment="Left" />
                     </Grid>
                 </ControlTemplate>

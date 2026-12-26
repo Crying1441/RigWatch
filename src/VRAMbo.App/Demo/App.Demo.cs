@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using VRAMbo.Core;
 using VRAMbo.Core.Model;
+using VRAMbo.Core.Settings;
 
 namespace VRAMbo.App;
 
@@ -10,6 +11,8 @@ namespace VRAMbo.App;
 /// Screenshots, the demo video and the memory measurements. Only compiled with -p:Demo=true.
 /// <list type="bullet">
 /// <item>--capture &lt;folder&gt; saves a picture of every page; --pages dashboard,models limits it.</item>
+/// <item>--hotter 25 makes the made-up graphics card that much warmer.</item>
+/// <item>--looks all or --looks JungleNight,Daylight repeats that for each look, in a folder of its own.</item>
 /// <item>--tour &lt;file.mp4&gt; --ffmpeg &lt;ffmpeg.exe&gt; records the demo video.</item>
 /// <item>--hover &lt;file.txt&gt; measures how smoothly the Insights graphs follow the mouse. This one is on the screen for a few
 /// seconds per graph, because Windows doesn't draw what is off it.</item>
@@ -27,7 +30,7 @@ public partial class App
     {
         demo = args.Contains("--capture") || args.Contains("--tour") || args.Contains("--hover");
         if (args.Contains("--simulate") || args.Contains("--tour"))
-            MonitorService.Simulated = new Demo.DemoPc();
+            MonitorService.Simulated = new Demo.DemoPc { Hotter = double.TryParse(Option("--hotter"), out var degrees) ? degrees : 0 };
     }
 
     partial void RunDemo()
@@ -52,7 +55,17 @@ public partial class App
             if (Option("--hover") is { } results)
                 await HoverAsync(results);
             if (Option("--capture") is { } dir)
-                await CaptureAsync(dir);
+            {
+                await Task.Delay(5000);
+                var looks = Option("--looks") is { } names ? names == "all" ? Enum.GetNames<AppTheme>() : names.Split(',') : null;
+                if (looks == null)
+                    await CaptureAsync(dir);
+                foreach (var name in looks ?? Array.Empty<string>())
+                {
+                    AppServices.Current.UpdateAppearance(a => a.Use(AppearanceSettings.Preset(Enum.Parse<AppTheme>(name))));
+                    await CaptureAsync(Path.Combine(dir, name));
+                }
+            }
             if (double.TryParse(Option("--hold"), out var seconds))
             {
                 if (Environment.GetCommandLineArgs().Contains("--hide"))
@@ -118,7 +131,7 @@ public partial class App
             ("dashboard", () => window.Navigate("dashboard")),
             ("dashboard-expanded", () =>
             {
-                if (window.Page<Views.DashboardPage>().DataContext is ViewModels.DashboardViewModel vm && vm.Cards.FirstOrDefault(c => c.Key == SensorKeys.GpuVramUsed) is { } card)
+                if (window.Page<Views.DashboardPage>().DataContext is ViewModels.DashboardViewModel vm && (vm.Cards.FirstOrDefault(c => c.Key == SensorKeys.GpuVramUsed) ?? vm.Cards.FirstOrDefault(c => c.Key == SensorKeys.GpuTempCore)) is { } card)
                     card.IsExpanded = true;
             }),
             ("models", () => window.Navigate("models")),
@@ -147,7 +160,7 @@ public partial class App
             ("insights-vram", () => Insights("vram")),
             ("insights-heat", () => Insights("heat")),
             ("events", () => window.Navigate("events")),
-            ("settings", () => window.Navigate("settings")),
+            ("settings", () => Settings(p => p.AppearanceCard)),
             ("settings-alerts", () => Settings(p => p.AlertsCard, p => p.RulesTab)),
             ("settings-phone", () => Settings(p => p.AlertsCard, p => p.PhoneTab)),
             ("settings-discord", () => Settings(p => p.AlertsCard, p => p.DiscordTab)),
@@ -163,17 +176,21 @@ public partial class App
         };
         Directory.CreateDirectory(dir);
         var scale = double.TryParse(Option("--scale"), out var s) ? s : 1;
-        await Task.Delay(5000);
         // Pages that build on an earlier one need that one listed too.
         var only = Option("--pages")?.Split(',');
         foreach (var (name, go) in steps.Where(s => only == null || only.Contains(s.Name)))
         {
             go();
-            await Task.Delay(3000);
+            await Task.Delay(int.TryParse(Option("--wait"), out var ms) ? ms : 3000);
             Demo.Pictures.Save((FrameworkElement)window.Content, scale, Path.Combine(dir, name + ".png"));
         }
         if (only == null || only.Contains("customize"))
+        {
+            // A page that isn't shown keeps the colors it had until it is opened.
+            window.Navigate("dashboard");
+            await Task.Delay(500);
             Demo.Pictures.Save(Demo.Pictures.CardList(window.Page<Views.DashboardPage>()), scale, Path.Combine(dir, "customize.png"));
+        }
         if (only == null || only.Contains("overlay"))
         {
             var overlay = Demo.Pictures.OpenOverlay();

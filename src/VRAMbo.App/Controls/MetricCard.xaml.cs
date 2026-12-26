@@ -6,6 +6,7 @@ using System.Windows.Media;
 using VRAMbo.App.Theme;
 using VRAMbo.App.ViewModels;
 using VRAMbo.App.Views;
+using VRAMbo.Core.Settings;
 
 namespace VRAMbo.App.Controls;
 
@@ -18,6 +19,7 @@ public partial class MetricCard : UserControl
 
     private Point? _pressPoint;
     private CardViewModel? _vm;
+    private readonly bool _joined = Appearance.Settings.Dashboard == DashboardLayout.MemoryFirst;
 
     public MetricCard()
     {
@@ -26,12 +28,44 @@ public partial class MetricCard : UserControl
         CompactView.MouseLeftButtonDown += (_, e) => _pressPoint = e.GetPosition(this);
         CompactView.MouseLeftButtonUp += OnCompactClick;
         CompactView.MouseMove += OnCompactMouseMove;
-        CardBorder.MouseEnter += (_, _) => CardBorder.Background = (Brush)FindResource("RwCardHoverBrush");
-        CardBorder.MouseLeave += (_, _) => CardBorder.Background = (Brush)FindResource("RwCardBrush");
+        CardBorder.MouseEnter += (_, _) => Lift(true);
+        CardBorder.MouseLeave += (_, _) => Lift(false);
         DragOver += OnDragOver;
         Drop += OnDrop;
-        Width = CompactWidth;
-        Height = CompactHeight;
+        if (_joined)
+            BecomeCell();
+        else
+            Margin = new Thickness(0, 0, 12, 12);
+        SetCompactSize();
+    }
+
+    /// <summary>A cell of one sheet: the reading and its graph, without a box of its own or anything said twice.</summary>
+    private void BecomeCell()
+    {
+        CardBorder.BorderThickness = new Thickness(0);
+        CardBorder.Margin = new Thickness(4);
+        CardBorder.Padding = new Thickness(16, 11, 16, 10);
+        CardBorder.CornerRadius = new CornerRadius(9);
+        Dot.Visibility = PctText.Visibility = Bar.Visibility = RangeLabel.Visibility = Visibility.Collapsed;
+        PopOutButton.Opacity = 0;
+        SparkCanvas.Margin = new Thickness(0, 10, 0, 0);
+        SparkCanvas.MinHeight = 24;
+        CompactView.SetBinding(ToolTipProperty, nameof(CardViewModel.RangeText));
+        ToolTipService.SetInitialShowDelay(CompactView, 900);
+        Lift(false);
+    }
+
+    private void Lift(bool up)
+    {
+        CardBorder.SetResourceReference(Border.BackgroundProperty, up ? "RwCardHoverBrush" : "RwCardBrush");
+        if (_joined)
+            PopOutButton.Opacity = up ? 1 : 0;
+    }
+
+    private void SetCompactSize()
+    {
+        Width = _joined ? double.NaN : CompactWidth;
+        Height = _joined ? double.NaN : CompactHeight;
     }
 
     /// <summary>Raised when a card is dropped onto this one: (dragged key, target key).</summary>
@@ -66,7 +100,7 @@ public partial class MetricCard : UserControl
     public void ApplyExpandedWidth(double width)
     {
         ExpandedWidth = width;
-        if (_vm?.IsExpanded == true)
+        if (_vm?.IsExpanded == true && !_joined)
             Width = ExpandedWidth;
     }
 
@@ -78,8 +112,8 @@ public partial class MetricCard : UserControl
         {
             CompactView.Visibility = Visibility.Collapsed;
             ExpandedView.Visibility = Visibility.Visible;
-            Width = ExpandedWidth;
-            Height = ExpandedHeight;
+            Width = _joined ? double.NaN : ExpandedWidth;
+            Height = _joined ? double.NaN : ExpandedHeight;
             if (ChartHost.Content == null)
             {
                 var chart = new TimeSeriesChart();
@@ -94,9 +128,11 @@ public partial class MetricCard : UserControl
             ChartHost.Content = null;
             ExpandedView.Visibility = Visibility.Collapsed;
             CompactView.Visibility = Visibility.Visible;
-            Width = CompactWidth;
-            Height = CompactHeight;
+            SetCompactSize();
         }
+        // The sheet gives an expanded card a row to itself.
+        if (_joined)
+            (VisualTreeHelper.GetParent(this) is ContentPresenter { } cell ? VisualTreeHelper.GetParent(cell) as JoinedPanel : null)?.InvalidateMeasure();
     }
 
     private void OnSparkSizeChanged(object sender, SizeChangedEventArgs e) => DrawSpark();
@@ -115,7 +151,7 @@ public partial class MetricCard : UserControl
             return;
         }
 
-        var color = Palette.For(_vm.Key);
+        var color = _vm.HasStatus && _joined ? ((SolidColorBrush)_vm.StatusBrush).Color : Palette.ForCard(_vm.Key);
         var line = new StreamGeometry();
         var fill = new StreamGeometry();
         using (var lc = line.Open())

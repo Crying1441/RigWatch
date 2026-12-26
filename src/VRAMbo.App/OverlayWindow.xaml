@@ -21,7 +21,7 @@
                             <ColumnDefinition Width="Auto" MinWidth="58" />
                             <ColumnDefinition Width="*" MinWidth="86" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Label}" FontSize="12.5" Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Center"
+                        <TextBlock Text="{Binding Label}" FontSize="12.5" Foreground="{DynamicResource RwTextSecondaryBrush}" VerticalAlignment="Center"
                                    Margin="0,0,14,0" />
                         <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13.5" FontWeight="SemiBold" Foreground="{Binding Brush}"
                                    TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />

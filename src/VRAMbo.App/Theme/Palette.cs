@@ -7,42 +7,70 @@ namespace VRAMbo.App.Theme;
 /// <summary>Shared colors so every sensor has the same accent on cards, legends and charts.</summary>
 public static class Palette
 {
-    public static readonly Color Background = Hex("#0F1115");
-    public static readonly Color Card = Hex("#171A21");
-    public static readonly Color Border = Hex("#262B36");
-    public static readonly Color Grid = Hex("#222733");
-    public static readonly Color Text = Hex("#E6E8EE");
-    public static readonly Color TextSecondary = Hex("#9AA3B2");
-    public static readonly Color TextMuted = Hex("#6B7280");
-    public static readonly Color Ok = Hex("#4ADE80");
-    public static readonly Color Warn = Hex("#FBBF24");
-    public static readonly Color Crit = Hex("#F87171");
-    public static readonly Color Session = Hex("#A78BFA");
+    private static Look Look => Appearance.Look;
 
-    public static readonly Color Cyan = Hex("#22D3EE");
-    public static readonly Color Orange = Hex("#FB923C");
-    public static readonly Color Magenta = Hex("#E879F9");
-    public static readonly Color Yellow = Hex("#FACC15");
-    public static readonly Color Violet = Hex("#A78BFA");
-    public static readonly Color Green = Hex("#4ADE80");
+    public static Color Card => Look.Card;
+    public static Color Border => Look.Border;
+    public static Color Grid => Look.Grid;
+    public static Color Text => Look.Text;
+    public static Color TextSecondary => Look.TextSecondary;
+    public static Color TextMuted => Look.TextMuted;
+    public static Color Accent => Look.Accent;
+    public static Color Ok => Look.Ok;
+    public static Color Warn => Look.Warn;
+    public static Color Crit => Look.Crit;
+    public static Color OnStatus => Look.OnStatus;
+    public static Color Session => Look.Session;
+    public static Color Second => Look.Second;
+    public static Color Raised => Look.Raised;
+
+    /// <summary>The background of the overlay.</summary>
+    public static Color Overlay => Look.IsLight ? Look.Raised : Look.Well;
+
+    private static readonly Color Cyan = Hex("#22D3EE");
+    private static readonly Color Orange = Hex("#FB923C");
+    private static readonly Color Magenta = Hex("#E879F9");
+    private static readonly Color Yellow = Hex("#FACC15");
+    private static readonly Color Violet = Hex("#A78BFA");
+    private static readonly Color Green = Hex("#4ADE80");
+
+    /// <summary>The lines of up to four sessions that are compared.</summary>
+    public static Color[] Compared => new[] { Cyan, Orange, Magenta, Green }.Select(Readable).ToArray();
 
     /// <summary>
     /// Colors for telling apps and models apart on the Insights page, always handed out in this order. Checked for color
-    /// blindness and contrast against the card color; neighbors in the list stay distinguishable.
+    /// blindness and contrast against the card color of every look; neighbors in the list stay distinguishable.
     /// </summary>
-    public static readonly Color[] Series =
+    public static Color[] Series => Look.IsLight ? LightSeries : DarkSeries;
+
+    private static readonly Color[] LightSeries =
+    {
+        Hex("#257DE0"), Hex("#D9601C"), Hex("#00967A"), Hex("#B07600"), Hex("#D6407E"), Hex("#008A17"), Hex("#7A5CE6"), Hex("#DC4B4C"),
+    };
+
+    private static readonly Color[] DarkSeries =
     {
         Hex("#338CED"), Hex("#E76624"), Hex("#00A888"), Hex("#D28E05"), Hex("#E24D8B"), Hex("#0AAC23"), Hex("#9887EF"), Hex("#EB6263"),
     };
 
-    /// <summary>One blue from dim to bright, for things that have an order, such as months.</summary>
-    public static readonly Color[] Ordered = { Hex("#1757AC"), Hex("#2370CD"), Hex("#338CED"), Hex("#6AABF1"), Hex("#9DC8F7"), Hex("#CCE3FD") };
+    /// <summary>One blue from faint to strong, for things that have an order, such as months.</summary>
+    public static Color[] Ordered => Look.IsLight ? LightOrdered : DarkOrdered;
+
+    private static readonly Color[] LightOrdered = { Hex("#84B9F3"), Hex("#519CED"), Hex("#257DE0"), Hex("#1B64BE"), Hex("#0F4A96"), Hex("#0A2F61") };
+    private static readonly Color[] DarkOrdered = { Hex("#1757AC"), Hex("#2370CD"), Hex("#338CED"), Hex("#6AABF1"), Hex("#9DC8F7"), Hex("#CCE3FD") };
 
     /// <summary>An unused day, then five steps of use.</summary>
-    public static readonly Color[] UsageLevels = { Hex("#222733"), Hex("#1757AC"), Hex("#2370CD"), Hex("#338CED"), Hex("#6AABF1"), Hex("#B6D5F8") };
+    public static Color[] UsageLevels => Look.IsLight
+        ? LightOrdered.Take(5).Prepend(Look.Track).ToArray()
+        : DarkUsage.Prepend(Look.Theme == Core.Settings.AppTheme.Default ? Look.Grid : Look.Border).ToArray();
+
+    private static readonly Color[] DarkUsage = { Hex("#1757AC"), Hex("#2370CD"), Hex("#338CED"), Hex("#6AABF1"), Hex("#B6D5F8") };
 
     /// <summary>Programs that aren't LLM apps: present, but not what the page is about.</summary>
-    public static readonly Color[] Neutral = { Hex("#8A94A6"), Hex("#6A7486"), Hex("#505A6B"), Hex("#3A4250"), Hex("#2A303B") };
+    public static Color[] Neutral => Look.IsLight ? LightNeutral : DarkNeutral;
+
+    private static readonly Color[] LightNeutral = { Hex("#7E8896"), Hex("#98A2AF"), Hex("#B0B9C4"), Hex("#C6CDD6"), Hex("#DAE0E6") };
+    private static readonly Color[] DarkNeutral = { Hex("#8A94A6"), Hex("#6A7486"), Hex("#505A6B"), Hex("#3A4250"), Hex("#2A303B") };
 
     private static readonly Color[] Fallback =
     {
@@ -87,14 +115,34 @@ public static class Palette
         [SensorKeys.RamCommitPct] = Hex("#FB7185"),
     };
 
+    /// <summary>The color of a reading in charts and lists, where it has to differ from the others.</summary>
     public static Color For(string key)
     {
         if (Fixed.TryGetValue(key, out var c))
-            return c;
+            return Readable(c);
         var hash = 0;
         foreach (var ch in key)
             hash = hash * 31 + ch;
-        return Fallback[Math.Abs(hash % Fallback.Length)];
+        return Readable(Fallback[Math.Abs(hash % Fallback.Length)]);
+    }
+
+    /// <summary>The color of a reading that is shown on its own. Most looks only use three for these.</summary>
+    public static Color ForCard(string key) => Look.Cards is not { } cards ? For(key)
+        : key.Contains("temp", StringComparison.Ordinal) ? cards.Heat
+        : key.Contains(".fan.", StringComparison.Ordinal) || key.Contains("power", StringComparison.Ordinal) || key.Contains(".clock.", StringComparison.Ordinal) ? cards.Power
+        : cards.Use;
+
+    /// <summary>The colors were picked for a dark background. On a light one they are darkened until lines stand out (3 to 1).</summary>
+    private static Color Readable(Color c)
+    {
+        if (!Look.IsLight)
+            return c;
+        while (1.05 / (Luminance(c) + 0.05) < 3.2)
+            c = Color.FromRgb((byte)(c.R * 0.95), (byte)(c.G * 0.95), (byte)(c.B * 0.95));
+        return c;
+
+        static double Luminance(Color c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+        static double Linear(byte v) => v / 255.0 is var x && x <= 0.04045 ? x / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
     }
 
     public static Color For(Severity? severity) => severity switch

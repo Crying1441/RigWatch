@@ -110,6 +110,7 @@ public sealed class AppSettings
     public string CurrencySymbol { get; set; } = "$";
     public RemoteAlertSettings RemoteAlerts { get; set; } = new();
     public OverlaySettings Overlay { get; set; } = new();
+    public AppearanceSettings Appearance { get; set; } = new();
     public List<AlertRule> AlertRules { get; set; } = AlertRule.Defaults();
     public List<DashboardCard> DashboardCards { get; set; } = DefaultCards();
     public List<SavedView> SavedViews { get; set; } = DefaultViews();
@@ -138,6 +139,8 @@ public sealed class AppSettings
         }
         Overlay ??= new();
         Overlay.Normalize();
+        Appearance ??= new();
+        Appearance.Normalize();
         RemoteAlerts ??= new();
         RemoteAlerts.Normalize();
         if (string.IsNullOrWhiteSpace(OllamaUrl)) OllamaUrl = LlmModelProbe.DefaultOllamaUrl;

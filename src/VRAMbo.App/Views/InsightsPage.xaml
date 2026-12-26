@@ -15,7 +15,7 @@
         </StackPanel>
 
         <DockPanel Grid.Row="1" Margin="0,0,0,12" LastChildFill="False">
-            <Border DockPanel.Dock="Left" Background="{StaticResource RwCardBrush}" CornerRadius="8" Padding="3">
+            <Border DockPanel.Dock="Left" Background="{DynamicResource RwCardBrush}" CornerRadius="8" Padding="3">
                 <StackPanel x:Name="Tabs" Orientation="Horizontal" />
             </Border>
             <StackPanel x:Name="Filters" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" />
@@ -28,7 +28,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,14">
-                    <TextBlock x:Name="Headline" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource RwTextBrush}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="Headline" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource RwTextBrush}" TextWrapping="Wrap" />
                     <TextBlock x:Name="Note" Style="{StaticResource RwCaption}" Margin="0,3,0,0" />
                 </StackPanel>
 
@@ -45,7 +45,7 @@
                             <ItemsControl x:Name="Side" Focusable="False" Margin="0,0,16,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border BorderBrush="{StaticResource RwGridBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                        <Border BorderBrush="{DynamicResource RwGridBrush}" BorderThickness="0,1,0,0" Padding="0,8">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -55,11 +55,11 @@
                                                 <Border Width="10" Height="10" CornerRadius="3" Background="{Binding Key}" VerticalAlignment="Top" Margin="0,4,9,0"
                                                         Visibility="{Binding KeyVisibility}" />
                                                 <StackPanel Grid.Column="1" Margin="0,0,10,0">
-                                                    <TextBlock Text="{Binding Title}" Foreground="{StaticResource RwTextBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource RwTextBrush}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
                                                     <TextBlock Text="{Binding Detail}" Style="{StaticResource RwMuted}" FontSize="11.5" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2">
-                                                    <TextBlock Text="{Binding Value}" Foreground="{StaticResource RwTextBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                                    <TextBlock Text="{Binding Value}" Foreground="{DynamicResource RwTextBrush}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                                     <TextBlock Text="{Binding Extra}" Style="{StaticResource RwMuted}" FontSize="11.5" HorizontalAlignment="Right" TextWrapping="NoWrap" />
                                                 </StackPanel>
                                             </Grid>
@@ -98,7 +98,7 @@
                 <TextBlock x:Name="Empty" Grid.Row="1" Style="{StaticResource RwCaption}" FontSize="13" MaxWidth="520" TextAlignment="Center" LineHeight="20"
                            HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                 <Canvas x:Name="Overlay" Grid.Row="0" Grid.RowSpan="2" IsHitTestVisible="False">
-                    <Border x:Name="Tip" Background="#F21B1F27" BorderBrush="{StaticResource RwBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"
+                    <Border x:Name="Tip" Background="{DynamicResource RwRaisedBrush}" BorderBrush="{DynamicResource RwBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9"
                             Visibility="Collapsed" MaxWidth="380">
                         <StackPanel x:Name="TipPanel" />
                     </Border>

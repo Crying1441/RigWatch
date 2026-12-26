@@ -13,20 +13,20 @@ namespace VRAMbo.App;
 public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
+    private readonly Forms.ContextMenuStrip _menu;
     private readonly Forms.ToolStripMenuItem _pauseItem;
     private readonly Forms.ToolStripMenuItem _overlayItem;
     private readonly Forms.ToolStripMenuItem _clickItem;
     private IntPtr _hIcon;
     private string? _lastKey;
+    private (double? Temp, Severity? Level, bool Paused) _shown;
     private long _lastToastMs;
 
     public TrayIcon(Action open, Action<bool> setPaused, Action<bool> setOverlay, Action<bool> setClickThrough, Action exit)
     {
-        var menu = new Forms.ContextMenuStrip
+        var menu = _menu = new Forms.ContextMenuStrip
         {
-            Renderer = new Forms.ToolStripProfessionalRenderer(new DarkMenuColors()),
-            ForeColor = Drawing.Color.FromArgb(230, 232, 238),
-            BackColor = Drawing.Color.FromArgb(27, 31, 39),
+            Renderer = new Forms.ToolStripProfessionalRenderer(new MenuColors()),
             ShowImageMargin = false,
             ShowCheckMargin = true,
         };
@@ -56,8 +56,22 @@ public sealed class TrayIcon : IDisposable
             if (e.Button == Forms.MouseButtons.Left)
                 open();
         };
-        Render(null, null, paused: false);
+        FollowLook();
+        Appearance.Changed += FollowLook;
     }
+
+    private void FollowLook()
+    {
+        _menu.ForeColor = Gdi(Palette.Text);
+        _menu.BackColor = Gdi(Palette.Raised);
+        // The separators and items made earlier keep the color they were given.
+        foreach (Forms.ToolStripItem item in _menu.Items)
+            item.ForeColor = _menu.ForeColor;
+        _lastKey = null;
+        Render(_shown.Temp, _shown.Level, _shown.Paused);
+    }
+
+    private static Drawing.Color Gdi(System.Windows.Media.Color c) => Drawing.Color.FromArgb(255, c.R, c.G, c.B);
 
     public void ShowOverlayState(bool shown, bool clickThrough)
     {
@@ -95,13 +109,21 @@ public sealed class TrayIcon : IDisposable
 
     private void Render(double? temp, Severity? level, bool paused)
     {
+        _shown = (temp, level, paused);
+        if (Appearance.Settings.TrayShowsIcon)
+        {
+            RenderAppIcon(level, paused);
+            return;
+        }
         var text = temp is { } t ? Math.Min(999, Math.Round(t)).ToString("0") : "--";
         var key = $"{text}|{level}|{paused}";
         if (key == _lastKey)
             return;
         _lastKey = key;
 
-        var color = paused ? Palette.TextMuted : Palette.For(level);
+        // On the taskbar and not in the app, so a light look must not make it dark on dark.
+        var look = Appearance.Look.IsLight ? Look.Default : Appearance.Look;
+        var color = paused ? look.TextMuted : level switch { Severity.Critical => look.Crit, Severity.Warning => look.Warn, _ => look.Ok };
         const int size = 32;
         using var bmp = new Drawing.Bitmap(size, size, Drawing.Imaging.PixelFormat.Format32bppArgb);
         using (var g = Drawing.Graphics.FromImage(bmp))
@@ -124,6 +146,42 @@ public sealed class TrayIcon : IDisposable
             g.DrawString(text, font, brush, new Drawing.RectangleF(0, 1, size, size), format);
         }
 
+        Show(bmp);
+    }
+
+    /// <summary>The app's icon, with a dot in the corner while there is an alert.</summary>
+    private void RenderAppIcon(Severity? level, bool paused)
+    {
+        var (kind, tone) = (Appearance.Settings.Icon, Appearance.Settings.IconTone);
+        var alert = !paused && level >= Severity.Warning;
+        var key = $"{kind}|{tone}|{(alert ? level : null)}|{paused}";
+        if (key == _lastKey)
+            return;
+        _lastKey = key;
+
+        var size = Forms.SystemInformation.SmallIconSize.Width;
+        using var picture = new Drawing.Bitmap(new System.IO.MemoryStream(AppIcon.Png(kind, tone, size)));
+        using var bmp = new Drawing.Bitmap(size, size, Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Drawing.Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var fade = new Drawing.Imaging.ImageAttributes();
+            fade.SetColorMatrix(new Drawing.Imaging.ColorMatrix { Matrix33 = paused ? 0.45f : 1 });
+            g.DrawImage(picture, new Drawing.Rectangle(0, 0, size, size), 0, 0, size, size, Drawing.GraphicsUnit.Pixel, fade);
+            if (alert)
+            {
+                var d = size * 0.44f;
+                using var dot = new Drawing.SolidBrush(Gdi(level == Severity.Critical ? Look.Default.Crit : Look.Default.Warn));
+                using var edge = new Drawing.Pen(Drawing.Color.FromArgb(255, 20, 20, 20), Math.Max(1, size / 16f));
+                g.FillEllipse(dot, size - d - 1, size - d - 1, d, d);
+                g.DrawEllipse(edge, size - d - 1, size - d - 1, d, d);
+            }
+        }
+        Show(bmp);
+    }
+
+    private void Show(Drawing.Bitmap bmp)
+    {
         var hIcon = bmp.GetHicon();
         var old = _icon.Icon;
         _icon.Icon = Drawing.Icon.FromHandle(hIcon);
@@ -147,6 +205,7 @@ public sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        Appearance.Changed -= FollowLook;
         _icon.Visible = false;
         _icon.Dispose();
         if (_hIcon != IntPtr.Zero)
@@ -156,11 +215,11 @@ public sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr handle);
 
-    private sealed class DarkMenuColors : Forms.ProfessionalColorTable
+    private sealed class MenuColors : Forms.ProfessionalColorTable
     {
-        private static readonly Drawing.Color Bg = Drawing.Color.FromArgb(27, 31, 39);
-        private static readonly Drawing.Color Hover = Drawing.Color.FromArgb(38, 49, 74);
-        private static readonly Drawing.Color Line = Drawing.Color.FromArgb(38, 43, 54);
+        private static Drawing.Color Bg => Gdi(Palette.Raised);
+        private static Drawing.Color Hover => Gdi(Appearance.Look.IsLight ? Appearance.Look.Selected : Appearance.Look.Segment);
+        private static Drawing.Color Line => Gdi(Palette.Border);
 
         public override Drawing.Color ToolStripDropDownBackground => Bg;
         public override Drawing.Color MenuBorder => Line;

@@ -84,6 +84,7 @@ public partial class TimeSeriesChart : UserControl
     private long _lastOverviewLoadMs;
     private bool _subscribed;
     private bool _overviewDirty;
+    private int _lookVersion = Appearance.Version;
 
     private enum Drag { None, Pan, Box, OverviewMove, OverviewLeft, OverviewRight }
     private Drag _drag;
@@ -125,7 +126,15 @@ public partial class TimeSeriesChart : UserControl
         MainPlot.PreviewMouseLeftButtonDown += OnPlotMouseDown;
         MainPlot.PreviewMouseMove += OnPlotMouseMove;
         // The buttons need the room more than this note does.
-        Toolbar.SizeChanged += (_, _) => SourceText.Visibility = Toolbar.ActualWidth < 780 ? Visibility.Collapsed : Visibility.Visible;
+        // What matters least goes first when the window is narrow or the menu is wide.
+        Toolbar.SizeChanged += (_, _) =>
+        {
+            static Visibility From(double needed, double width) => width < needed ? Visibility.Collapsed : Visibility.Visible;
+            SourceText.Visibility = From(780, Toolbar.ActualWidth);
+            CustomLabel.Visibility = From(690, Toolbar.ActualWidth);
+            SmoothToggle.Visibility = LockYToggle.Visibility = From(590, Toolbar.ActualWidth);
+            BandToggle.Visibility = From(520, Toolbar.ActualWidth);
+        };
         MainPlot.PreviewMouseLeftButtonUp += OnPlotMouseUp;
         MainPlot.PreviewMouseWheel += OnPlotWheel;
         MainPlot.MouseLeave += (_, _) => HideTip();
@@ -183,11 +192,12 @@ public partial class TimeSeriesChart : UserControl
         var services = AppServices.Current;
         var hidden = _series.Where(s => !s.IsVisible).Select(s => s.Key).ToHashSet();
         _series.Clear();
-        foreach (var key in keys.Distinct())
+        var shown = keys.Distinct().ToList();
+        foreach (var key in shown)
         {
             var info = services.Monitor.Sensor(key);
             var right = info?.Category is not SensorCategory.Temperature;
-            _series.Add(new SeriesItem(key, info?.Name ?? key, info?.Unit ?? "", Palette.For(key), right)
+            _series.Add(new SeriesItem(key, info?.Name ?? key, info?.Unit ?? "", shown.Count == 1 ? Palette.ForCard(key) : Palette.For(key), right)
             {
                 IsVisible = !hidden.Contains(key),
             });
@@ -236,6 +246,8 @@ public partial class TimeSeriesChart : UserControl
         _subscribed = true;
         AppServices.Current.Tick += OnTick;
         AppServices.Current.SettingsChanged += OnSettingsChanged;
+        Appearance.Changed += FollowLook;
+        FollowLook();
         if (_live)
             SetPreset(_presetSpan);
         else
@@ -249,10 +261,25 @@ public partial class TimeSeriesChart : UserControl
         _subscribed = false;
         AppServices.Current.Tick -= OnTick;
         AppServices.Current.SettingsChanged -= OnSettingsChanged;
+        Appearance.Changed -= FollowLook;
         _debounce.Stop();
     }
 
     private void OnSettingsChanged() => Render();
+
+    /// <summary>The plots have their own copies of the colors.</summary>
+    private void FollowLook()
+    {
+        if (_lookVersion == Appearance.Version)
+            return;
+        _lookVersion = Appearance.Version;
+        ChartStyle.Apply(MainPlot.Plot);
+        ChartStyle.Apply(OverviewPlot.Plot, compact: true);
+        // The strip below has colors of its own, and loading only the graph above it would leave them as they were.
+        _overviewDirty = true;
+        if (_series.Count > 0)
+            SetSeries(Keys);
+    }
 
     private void OnTick(Sample sample)
     {
@@ -308,6 +335,8 @@ public partial class TimeSeriesChart : UserControl
         if (!IsLoaded || _series.Count == 0)
             return;
 
+        // This load replaces one that may have been about to bring the strip up to date.
+        includeOverview |= _overviewDirty;
         var version = ++_loadVersion;
         var keys = _series.Select(s => s.Key).ToList();
         var viewFrom = _viewFrom;
@@ -479,7 +508,7 @@ public partial class TimeSeriesChart : UserControl
             hl.LabelText = $"{rule.Threshold:0}";
             hl.LabelFontSize = 10;
             hl.LabelBackgroundColor = ChartStyle.Severity(rule.Severity).WithAlpha(200);
-            hl.LabelFontColor = Palette.Sp(Palette.Background);
+            hl.LabelFontColor = Palette.Sp(Palette.OnStatus);
             hl.EnableAutoscale = false;
             PlaceLabel(hl, item.RightAxis);
             thresholds.Add((rule.Threshold, item.RightAxis));
@@ -659,8 +688,8 @@ public partial class TimeSeriesChart : UserControl
         }
 
         _overviewWindow = plot.Add.HorizontalSpan(X(_viewFrom), X(_viewTo));
-        _overviewWindow.FillColor = Palette.Sp(Palette.Cyan, 34);
-        _overviewWindow.LineColor = Palette.Sp(Palette.Cyan, 170);
+        _overviewWindow.FillColor = Palette.Sp(Palette.Accent, 34);
+        _overviewWindow.LineColor = Palette.Sp(Palette.Accent, 170);
         _overviewWindow.LineWidth = 1;
 
         plot.Axes.SetLimitsX(X(rangeFrom), X(rangeTo));

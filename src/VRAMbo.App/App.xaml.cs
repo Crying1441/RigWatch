@@ -57,6 +57,7 @@ public partial class App : Application
         PrepareDemo(args, ref demo);
         var settings = SettingsStore.Load();
         ApplyRenderMode(settings);
+        Theme.Appearance.Apply(settings.Appearance);
         var elevated = SystemIntegration.IsElevated();
 
         if (settings.CpuSensorsEnabled && !elevated && !args.Contains("--no-elevate"))

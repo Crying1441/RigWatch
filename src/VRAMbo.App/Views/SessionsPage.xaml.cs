@@ -57,7 +57,6 @@ public partial class SessionsPage : UserControl
         AppFilter.SelectedIndex = 0;
         MetricCombo.ItemsSource = CompareMetrics.Select(m => new { m.Key, m.Name }).ToList();
         MetricCombo.SelectedIndex = 0;
-        ChartStyle.Apply(ComparePlot.Plot);
         ComparePlot.Plot.Axes.Bottom.Label.Text = "Minutes since session start";
         SessionChart.SessionClicked += _ => { };
         IsVisibleChanged += (_, _) =>
@@ -174,8 +173,9 @@ public partial class SessionsPage : UserControl
     {
         var key = MetricCombo.SelectedValue as string ?? SensorKeys.GpuTempCore;
         var unit = AppServices.Current.Unit(key);
-        var colors = new[] { Palette.Cyan, Palette.Orange, Palette.Magenta, Palette.Green };
+        var colors = Palette.Compared;
         var plot = ComparePlot.Plot;
+        ChartStyle.Apply(plot);
         plot.Clear();
         CompareLegend.Children.Clear();
 

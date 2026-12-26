@@ -17,7 +17,7 @@ internal sealed class Tour(MainWindow window, MonitorService monitor, string fil
 
     private Point At(FrameworkElement what, double x = 0.5, double y = 0.5) => what.TranslatePoint(new Point(what.ActualWidth * x, what.ActualHeight * y), Root);
 
-    private Point Menu(string page) => At(window.Nav.Items.Cast<ListBoxItem>().First(i => (string)i.Tag == page), 0.42);
+    private Point Menu(string page) => At((FrameworkElement)window.Nav.ItemContainerGenerator.ContainerFromItem(window.Nav.Items.Cast<NavItem>().First(i => i.Page == page)), 0.42);
 
     public async Task RunAsync()
     {

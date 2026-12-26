@@ -69,6 +69,19 @@ public static partial class CardCatalog
         return result;
     }
 
+    /// <summary>A name in everyday words for a card without room to explain itself, or null to use the sensor's own.</summary>
+    public static string? PlainName(string key) => key switch
+    {
+        SensorKeys.GpuTempCore => "GPU temperature",
+        SensorKeys.GpuTempMemory => "GPU memory temperature",
+        SensorKeys.GpuTempHotspot => "GPU hottest point",
+        SensorKeys.GpuLoadCore => "GPU load",
+        SensorKeys.GpuFanPct or SensorKeys.GpuFanRpm => "GPU fan",
+        SensorKeys.CpuTempPackage or SensorKeys.CpuTempHottest => "CPU temperature",
+        SensorKeys.RamUsed => "RAM",
+        _ => null,
+    };
+
     /// <summary>
     /// True for a reading that had a card before 2.4. <paramref name="replacement"/> is the card that shows the same
     /// thing, or null when there is none.

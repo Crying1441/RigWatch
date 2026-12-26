@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using VRAMbo.App.Theme;
 using VRAMbo.Core.Model;
 using VRAMbo.Core.Sampling;
+using VRAMbo.Core.Settings;
 
 namespace VRAMbo.App.ViewModels;
 
@@ -10,11 +11,12 @@ public sealed partial class CardViewModel : ObservableObject
 {
     public const int SparkMinutes = 15;
     private const int SparkPoints = 90;
+    private readonly bool _joined = Appearance.Settings.Dashboard == DashboardLayout.MemoryFirst;
 
     public CardViewModel(string key)
     {
         Key = key;
-        AccentBrush = Palette.Brush(Palette.For(key));
+        AccentBrush = Palette.Brush(Palette.ForCard(key));
         Refresh(null);
     }
 
@@ -48,7 +50,7 @@ public sealed partial class CardViewModel : ObservableObject
     {
         var services = AppServices.Current;
         var info = services.Monitor.Sensor(Key);
-        Title = info?.Name ?? Key;
+        Title = _joined ? CardCatalog.PlainName(Key) ?? info?.Name ?? Key : info?.Name ?? Key;
         Hardware = info?.Hardware ?? "";
         Unit = info?.Unit ?? "";
 
@@ -59,18 +61,18 @@ public sealed partial class CardViewModel : ObservableObject
         ValueText = AppServices.Format(latest, Unit);
         UpdateCapacity(latest, services.Monitor.Capacity(Key));
 
+        var level = levels != null && levels.TryGetValue(Key, out var l) ? l : (Severity?)null;
+        HasStatus = level is Severity.Warning or Severity.Critical;
+        StatusText = level switch { Severity.Critical => "CRITICAL", Severity.Warning => "WARNING", _ => "" };
+        StatusBrush = Palette.Brush(Palette.For(level));
+        ValueBrush = HasStatus ? StatusBrush : Palette.Brush(Palette.Text);
+
         var now = TimeUtil.NowMs();
         var from = now - SparkMinutes * 60_000L;
         var (times, values) = ring.Snapshot(Key, from, now);
         UpdateSpark(times, values, from, now);
         if (Key == SensorKeys.LlmSpeed && RangeText.Length == 0)
             RangeText = services.Monitor.LastReply is { } reply ? $"Last reply {TimeUtil.ToLocal(reply.TimestampMs):t}" : "Waiting for the next reply";
-
-        var level = levels != null && levels.TryGetValue(Key, out var l) ? l : (Severity?)null;
-        HasStatus = level is Severity.Warning or Severity.Critical;
-        StatusText = level switch { Severity.Critical => "CRITICAL", Severity.Warning => "WARNING", _ => "" };
-        StatusBrush = Palette.Brush(Palette.For(level));
-        ValueBrush = HasStatus ? StatusBrush : Palette.Brush(Palette.Text);
     }
 
     private void UpdateCapacity(double? latest, SensorCapacity? capacity)
@@ -86,7 +88,7 @@ public sealed partial class CardViewModel : ObservableObject
         }
         CapacityPct = Math.Clamp(value / cap.Total * 100, 0, 100);
         CapacityPctText = $"{CapacityPct:0}%";
-        UnitText = $"/ {cap.Nominal:0.#} {Unit}";
+        UnitText = $"{(_joined ? "of" : "/")} {cap.Nominal:0.#} {Unit}";
         CapacityTip = Unit != "GB" ? $"{value:0} of {cap.Total:0} {Unit} limit"
             : $"{value:0.00} GB used of {cap.Total:0.00} GB usable"
               + (cap.Nominal - cap.Total > 0.01 ? $"\n{cap.Nominal:0.#} GB fitted; the rest is reserved by the system" : "");
