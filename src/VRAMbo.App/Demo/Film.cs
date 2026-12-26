@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using VRAMbo.App.Theme;
+using VRAMbo.Core.Settings;
 
 namespace VRAMbo.App.Demo;
 
@@ -46,6 +47,9 @@ internal sealed class Film : IDisposable
 
     public bool ShowMouse { get; set; }
     public string Caption { set => _caption = value; }
+
+    /// <summary>In the title bar, for a scene where something happens at the bottom.</summary>
+    public bool CaptionOnTop { get; set; }
 
     public async Task HoldAsync(double seconds)
     {
@@ -126,7 +130,7 @@ internal sealed class Film : IDisposable
             return;
         if (_ripple < 1)
         {
-            var ring = new SolidColorBrush(Color.FromArgb((byte)(200 * (1 - _ripple)), 0x22, 0xD3, 0xEE));
+            var ring = new SolidColorBrush(Color.FromArgb((byte)(220 * (1 - _ripple)), Palette.Accent.R, Palette.Accent.G, Palette.Accent.B));
             dc.DrawEllipse(null, new Pen(ring, 3), _mouse, 6 + 20 * _ripple, 6 + 20 * _ripple);
             _ripple += 0.09;
         }
@@ -147,9 +151,9 @@ internal sealed class Film : IDisposable
         if (_shownCaption.Length == 0 || _captionShown == 0)
             return;
         var text = Words(_shownCaption, 22, Strong, Palette.Text);
-        var box = new Rect((Width - text.Width) / 2 - 26, Height - 74 + 10 * (1 - _captionShown), text.Width + 52, 48);
+        var box = new Rect((Width - text.Width) / 2 - 26, CaptionOnTop ? 8 : Height - 74 + 10 * (1 - _captionShown), text.Width + 52, 48);
         dc.PushOpacity(_captionShown);
-        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(0xF2, 0x1B, 0x1F, 0x2B)), new Pen(Palette.Brush(Palette.Hex("#4C3F86")), 1.4), box, 24, 24);
+        dc.DrawRoundedRectangle(Palette.Brush(Palette.Raised), new Pen(Palette.Brush(Palette.Accent), 1.4), box, 24, 24);
         dc.DrawText(text, new Point(box.X + 26, box.Y + (box.Height - text.Height) / 2));
         dc.Pop();
     }
@@ -162,10 +166,8 @@ internal sealed class Film : IDisposable
     {
         var card = new DrawingVisual();
         using var dc = card.RenderOpen();
-        dc.DrawRectangle(new RadialGradientBrush(Palette.Hex("#1D1B33"), Palette.Hex("#0F1115")) { RadiusX = 0.7, RadiusY = 0.8 }, null, new Rect(0, 0, Width, Height));
-        var logo = new BitmapImage(new Uri("pack://application:,,,/Assets/VRAMbo.ico"));
-        var largest = BitmapDecoder.Create(new Uri("pack://application:,,,/Assets/VRAMbo.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.MaxBy(f => f.PixelWidth) ?? (BitmapSource)logo;
-        dc.DrawImage(largest, new Rect(Width / 2.0 - 60, 200, 120, 120));
+        dc.DrawRectangle(new RadialGradientBrush(Palette.Hex("#2A3827"), Palette.Hex("#141B15")) { RadiusX = 0.7, RadiusY = 0.8 }, null, new Rect(0, 0, Width, Height));
+        dc.DrawImage(AppIcon.Image(AppIconKind.HeadbandChip, AppIconTone.Bone), new Rect(Width / 2.0 - 70, 180, 140, 140));
         void Middle(FormattedText t, double y) => dc.DrawText(t, new Point((Width - t.Width) / 2, y));
         Middle(Words(title, 62, Strong, Palette.Text), 346);
         Middle(Words(line, 25, Plain, Palette.TextSecondary), 440);

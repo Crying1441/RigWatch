@@ -61,7 +61,7 @@ internal sealed class DemoPc : ISimulatedPc
     };
 
     /// <summary>Degrees on top of what the made-up card would have, to see how the app looks when it is hot.</summary>
-    public double Hotter { get; init; }
+    public double Hotter { get; set; }
 
     public IReadOnlyList<GpuProcess> Programs { get; private set; } = Array.Empty<GpuProcess>();
 

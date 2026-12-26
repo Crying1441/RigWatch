@@ -4,7 +4,7 @@
 
 Works with LM Studio, Ollama, Unsloth, Strata, Basalt and llama.cpp on NVIDIA graphics cards. AMD and Intel cards are supported too, but haven't been tested on real ones yet. Free and open source, with no account, no telemetry and no driver to install.
 
-[![VRAMbo in motion: live dashboard, two years of history, models that fit, sessions compared, insights and the overlay](docs/demo.gif)](docs/demo.mp4)
+[![VRAMbo in motion: live dashboard, looks, color wheel, icons, menus, heat glow, two years of history, models that fit, sessions compared, insights and the overlay](docs/demo.gif)](docs/demo.mp4)
 
 <p align="center"><a href="docs/demo.mp4">Full video</a> · recorded in the app with made-up data</p>
 
