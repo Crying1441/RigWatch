@@ -28,7 +28,7 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
     <ApplicationIcon>Assets\VRAMbo.ico</ApplicationIcon>
-    <Version>2.11.0</Version>
+    <Version>2.11.1</Version>
     <Product>VRAMbo</Product>
     <Description>Hardware monitor for people who run local LLMs</Description>
     <Copyright>Copyright (c) 2026 Crying1441</Copyright>
