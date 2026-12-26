@@ -185,14 +185,15 @@ LM Studio's log stream contains reply text next to the speed figures. VRAMbo kee
 dotnet build
 dotnet test
 .\tools\build-release.ps1 -OutDir dist\release   # one VRAMbo.exe to give to other people
+.\tools\check-push.ps1 -Install                 # check every push from this clone for private data
 .\tools\measure-memory.ps1                      # RAM in the tray and with the window open
 ```
 
-`build-release.ps1` stops if the finished app or the repository contains a Discord webhook, your ntfy topic, user folder, PC name or git email, or if there is a driver, demo code or a package with a known security problem in the app.
+`build-release.ps1` stops if the finished app or the repository contains a Discord webhook, your ntfy topic, Windows user name or folder, PC name or git email, or if there is a driver, demo code or a package with a known security problem in the app. `check-push.ps1 -Install` runs the same search for private data before each push, over every new commit. Neither can see what a picture shows.
 
 - `src/VRAMbo.Core`: sensors, sampling, storage, alerts and LLM tracking, with no UI
 - `src/VRAMbo.App`: the WPF app
-- `src/VRAMbo.App/Demo`: takes the screenshots and records the video above. It isn't part of a normal build, only of one with `-p:Demo=true`.
+- `src/VRAMbo.App/Demo`: takes the screenshots and records the video above. It isn't part of a normal build, only of one with `-p:Demo=true`. It only takes pictures of a made-up PC and needs `VRAMBO_DATA_DIR` to be set.
 - `tests/VRAMbo.Core.Tests`: unit tests
 - `tools/VRAMbo.DemoSeed`: fills a folder with a year of made-up history. Point `VRAMBO_DATA_DIR` at it to try the app without touching your own data.
 

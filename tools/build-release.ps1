@@ -5,8 +5,8 @@
 .DESCRIPTION
     Builds into a temporary folder, searches that exe and every file in the repository, and only then copies the exe to
     OutDir. This only works while the exe is not compressed. It looks for this PC's saved Discord webhook
-    and ntfy topic, any other Discord webhook, the user folder, the PC name and the git email address, and for drivers and
-    the demo code (-p:Demo=true). It says what kind of thing it found and where, never the value. Packages with a known
+    and ntfy topic, any other Discord webhook, the Windows user name and folder, the PC name and the git email address, and
+    for drivers and the demo code (-p:Demo=true). It says what kind of thing it found and where, never the value. Packages with a known
     security problem stop it too.
 
 .EXAMPLE
@@ -19,30 +19,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $project = Join-Path $root 'src\VRAMbo.App\VRAMbo.App.csproj'
 $check = Join-Path ([IO.Path]::GetTempPath()) "vrambo-check-$([Guid]::NewGuid().ToString('N'))"
-$latin = [Text.Encoding]::GetEncoding(28591)
-
-$private = [ordered]@{ 'user folder' = $env:USERPROFILE; 'PC name' = $env:COMPUTERNAME; 'git email' = (git -C $root config user.email) }
-# The app was called RigWatch up to 2.7, and its folder may still be there.
-$settingsFiles = @('VRAMbo', 'RigWatch' | ForEach-Object { Join-Path $env:LOCALAPPDATA "$_\settings.json" } | Where-Object { Test-Path $_ })
-if (-not $settingsFiles) { Write-Warning 'No VRAMbo settings on this PC, so there is no webhook or ntfy topic of yours to search for.' }
-foreach ($settings in $settingsFiles) {
-    $remote = (Get-Content $settings -Raw -Encoding UTF8 | ConvertFrom-Json).RemoteAlerts
-    # Both the current layout and the one from before 2.2.
-    foreach ($url in $remote.Discord.WebhookUrl, $remote.DiscordWebhookUrl) { if ($url) { $private['your Discord webhook'] = ($url -split '\?')[0].TrimEnd('/').Split('/')[-1] } }
-    foreach ($topic in $remote.Phone.Topic, $remote.Ntfy) { if ($topic) { $private['your ntfy topic'] = $topic } }
-}
+. (Join-Path $PSScriptRoot 'private-data.ps1')
+$private = Get-PrivateValues $root
 
 function Find-Private([string]$file) {
-    # One character per byte, so text can be searched for in any file.
-    $text = $latin.GetString([IO.File]::ReadAllBytes($file))
-    foreach ($kind in $private.Keys) {
-        $value = $private[$kind]
-        if (-not $value) { continue }
-        foreach ($bytes in [Text.Encoding]::UTF8.GetBytes($value), [Text.Encoding]::Unicode.GetBytes($value)) {
-            if ($text.IndexOf($latin.GetString($bytes), [StringComparison]::OrdinalIgnoreCase) -ge 0) { "$kind in $file"; break }
-        }
-    }
-    if ($text -match 'webhooks/\d{17,}/[\w-]{40,}' -or $text.Replace("`0", '') -match 'webhooks/\d{17,}/[\w-]{40,}') { "a Discord webhook in $file" }
+    foreach ($kind in Find-PrivateData ([IO.File]::ReadAllBytes($file)) $private) { "$kind in $file" }
 }
 
 try {
@@ -65,7 +46,7 @@ try {
     if ($found) { throw "Not releasing. Found:`n  $($found -join "`n  ")" }
     New-Item -ItemType Directory -Force $OutDir | Out-Null
     Copy-Item -LiteralPath (Join-Path $check 'VRAMbo.exe') -Destination $OutDir -Force
-    Write-Host "Clean: searched for $($private.Keys -join ', '), other webhooks, drivers, demo code and packages with known security problems." -ForegroundColor Green
+    Write-Host "Clean: searched for your Windows user name, $($private.Keys -join ', '), other webhooks, drivers, demo code and packages with known security problems." -ForegroundColor Green
 }
 finally {
     Remove-Item -LiteralPath $check -Recurse -Force -ErrorAction SilentlyContinue

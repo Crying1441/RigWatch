@@ -28,7 +28,7 @@ $pages = 'dashboard,history-24h,history-1y,models,sessions,insights-speed,insigh
 $cases = [ordered]@{
     'Tray only'                    = @('--minimized')
     'Window open'                  = @()
-    'Closed after using all pages' = @('--capture', '{0}', '--pages', $pages, '--hide', '--hold', '120')
+    'Closed after using all pages' = @('--capture', '{0}', '--real-pc', '--pages', $pages, '--hide', '--hold', '120')
 }
 if ($SendDiscordUpdates) { $cases['Tray, Discord every 10 s'] = @('--minimized') }
 

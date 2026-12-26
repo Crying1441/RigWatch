@@ -106,6 +106,10 @@ public partial class SettingsPage : UserControl
 
         LmsBlockedText.Visibility = LlmModelProbe.CanRunLms ? Visibility.Collapsed : Visibility.Visible;
         PathsText.Text = $"Data: {db.Path}\nSettings: {SettingsStore.DefaultPath}";
+#if DEMO
+        // The real folder has the Windows user name in it, which must not end up in a picture.
+        PathsText.Text = "Data: made up for the demo";
+#endif
         AboutText.Text = $"VRAMbo {typeof(App).Assembly.GetName().Version?.ToString(3)}  ·  free and open source under the MIT license";
     }
 

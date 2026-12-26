@@ -17,7 +17,9 @@ namespace VRAMbo.App;
 /// <item>--tour &lt;file.mp4&gt; --ffmpeg &lt;ffmpeg.exe&gt; records the demo video.</item>
 /// <item>--hover &lt;file.txt&gt; measures how smoothly the Insights graphs follow the mouse. This one is on the screen for a few
 /// seconds per graph, because Windows doesn't draw what is off it.</item>
-/// <item>--simulate shows a made-up PC instead of this one. The video always does.</item>
+/// <item>--simulate shows a made-up PC instead of this one. Pictures and the video always do, and only start with
+/// VRAMBO_DATA_DIR set, so nothing real can end up in them.</item>
+/// <item>--real-pc lifts that for --capture. Only for measure-memory.ps1, which throws its pictures away.</item>
 /// <item>--size 1280x800 sets the window size, --scale 1.5 the sharpness of the pictures.</item>
 /// <item>--hold 60 keeps running that long afterwards, --hide with the window closed to the tray.</item>
 /// </list>
@@ -30,7 +32,13 @@ public partial class App
     partial void PrepareDemo(string[] args, ref bool demo)
     {
         demo = args.Contains("--capture") || args.Contains("--tour") || args.Contains("--hover");
-        if (args.Contains("--simulate") || args.Contains("--tour"))
+        var pictures = args.Contains("--tour") || args.Contains("--capture") && !args.Contains("--real-pc");
+        if (pictures && VRAMboPaths.OtherDir == null)
+        {
+            Console.Error.WriteLine("Set VRAMBO_DATA_DIR to a folder with made-up data first. Pictures are never taken of your own.");
+            Environment.Exit(2);
+        }
+        if (args.Contains("--simulate") || pictures)
             MonitorService.Simulated = new Demo.DemoPc { Hotter = double.TryParse(Option("--hotter"), out var degrees) ? degrees : 0 };
     }
 
