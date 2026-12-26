@@ -26,6 +26,9 @@ public static class AppIcon
     /// <summary>Sizes in the window's icon: title bar and taskbar, at the usual scalings of Windows.</summary>
     private static readonly int[] Sizes = { 16, 20, 24, 32, 40, 48, 64 };
 
+    /// <summary>For shortcuts, which can also be large, such as on the desktop.</summary>
+    private static readonly int[] FileSizes = Sizes.Append(256).ToArray();
+
     public static string Name(AppIconKind kind) => kind switch
     {
         AppIconKind.HeadbandChip => "Headband chip",
@@ -49,19 +52,28 @@ public static class AppIcon
         if (kind == AppIconKind.Thermometer)
             return BitmapFrame.Create(new Uri("pack://application:,,,/Assets/VRAMbo.ico"));
 
-        // An .ico in memory: WPF picks the size that Windows asks for out of its pictures.
-        var pictures = Sizes.Select(size => Png(kind, tone, size)).ToList();
-        var file = new MemoryStream();
+        // WPF picks the size that Windows asks for out of its pictures.
+        return BitmapFrame.Create(new MemoryStream(Ico(kind, tone, Sizes)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+    }
+
+    /// <summary>The contents of an .ico file.</summary>
+    public static byte[] File(AppIconKind kind, AppIconTone tone) => Ico(kind, tone, FileSizes);
+
+    private static byte[] Ico(AppIconKind kind, AppIconTone tone, int[] sizes)
+    {
+        var pictures = sizes.Select(size => Png(kind, tone, size)).ToList();
+        using var file = new MemoryStream();
         using (var writer = new BinaryWriter(file, System.Text.Encoding.ASCII, leaveOpen: true))
         {
             writer.Write((short)0);
             writer.Write((short)1);
-            writer.Write((short)Sizes.Length);
-            var at = 6 + 16 * Sizes.Length;
-            for (var i = 0; i < Sizes.Length; i++)
+            writer.Write((short)sizes.Length);
+            var at = 6 + 16 * sizes.Length;
+            for (var i = 0; i < sizes.Length; i++)
             {
-                writer.Write((byte)Sizes[i]);
-                writer.Write((byte)Sizes[i]);
+                // 256 doesn't fit, and is written as 0.
+                writer.Write((byte)sizes[i]);
+                writer.Write((byte)sizes[i]);
                 writer.Write((short)0);
                 writer.Write((short)1);
                 writer.Write((short)32);
@@ -72,8 +84,7 @@ public static class AppIcon
             foreach (var picture in pictures)
                 writer.Write(picture);
         }
-        file.Position = 0;
-        return BitmapFrame.Create(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        return file.ToArray();
     }
 
     public static byte[] Png(AppIconKind kind, AppIconTone tone, int size)

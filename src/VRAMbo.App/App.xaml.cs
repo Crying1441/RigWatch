@@ -102,6 +102,7 @@ public partial class App : Application
             ApplyOverlay();
         }
         services.SettingsChanged += () => ApplyRenderMode(services.Settings);
+        Theme.ShortcutIcon.Follow(Log);
 
         _monitor.Start();
         StartShowListener();
