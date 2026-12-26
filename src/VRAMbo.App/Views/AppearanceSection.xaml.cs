@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Threading;
 using VRAMbo.App.Controls;
 using VRAMbo.App.Theme;
 using VRAMbo.Core.Settings;
@@ -15,6 +16,27 @@ public partial class AppearanceSection : UserControl
     /// <summary>Each choice with the question whether it is the current one.</summary>
     private readonly List<(ToggleButton Button, Func<AppearanceSettings, bool> IsChosen)> _choices = new();
 
+    private static readonly (ColorPart Part, string Name, string About)[] PartNames =
+    {
+        (ColorPart.Background, "Background", "The window behind everything."),
+        (ColorPart.Cards, "Cards", "The panels, with their lines and tooltips."),
+        (ColorPart.Text, "Text", "Titles and numbers. Smaller text gets a softer shade of it."),
+        (ColorPart.Accent, "Accent", "Buttons, switches and what is selected."),
+        (ColorPart.Models, "Models", "Memory that models use, and LLM sessions."),
+        (ColorPart.OtherPrograms, "Other programs", "Memory that everything else uses."),
+        (ColorPart.Temperatures, "Temperature graphs", "Every temperature shown on its own."),
+        (ColorPart.Power, "Power and fan graphs", "Power, fans and clock speeds."),
+        (ColorPart.Load, "Load and memory graphs", "Load, memory and token speed."),
+        (ColorPart.Normal, "All normal", "The dot that says all is well."),
+        (ColorPart.Warning, "Getting hot", "Warnings."),
+        (ColorPart.Critical, "Too hot", "Critical alerts."),
+    };
+
+    private readonly Dictionary<ColorPart, (RadioButton Button, Border Swatch)> _parts = new();
+    private readonly DispatcherTimer _dragging = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(60) };
+    private ColorPart _part;
+    private Rgb? _picked;
+
     public AppearanceSection()
     {
         InitializeComponent();
@@ -22,7 +44,7 @@ public partial class AppearanceSection : UserControl
         {
             var preset = AppearanceSettings.Preset(look.Theme);
             Add(Presets, "RwTile", Tile(new LookPreview(preset), look.Name), look.Name, a => a.Use(preset), a => a.Matches(preset));
-            Add(Themes, "RwTile", Row(Swatch(look), look.Name), look.Name, a => a.Theme = look.Theme, a => a.Theme == look.Theme);
+            Add(Themes, "RwTile", Row(Swatch(look), look.Name), look.Name, a => a.ChooseTheme(look.Theme), a => a.Theme == look.Theme && a.Colors.Count == 0);
         }
         foreach (var kind in Enum.GetValues<AppIconKind>())
             Add(Icons, "RwTile", Tile(new Image { Width = 44, Height = 44, Margin = new Thickness(20, 2, 20, 0) }, AppIcon.Name(kind)), AppIcon.Name(kind), a => a.Icon = kind, a => a.Icon == kind, kind);
@@ -39,6 +61,30 @@ public partial class AppearanceSection : UserControl
         Segment(Backgrounds, "Circuit lines", a => a.Background = BackgroundStyle.Circuit, a => a.Background == BackgroundStyle.Circuit);
         Segment(TrayChoices, "Temperature", a => a.TrayShowsIcon = false, a => !a.TrayShowsIcon);
         Segment(TrayChoices, "App icon", a => a.TrayShowsIcon = true, a => a.TrayShowsIcon);
+
+        foreach (var (part, name, about) in PartNames)
+        {
+            var swatch = new Border { Width = 24, Height = 20, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1) };
+            swatch.SetResourceReference(Border.BorderBrushProperty, "RwLineStrongBrush");
+            var button = new RadioButton { Content = Row(swatch, name), Style = (Style)FindResource("RwTile"), GroupName = "Parts", ToolTip = about };
+            AutomationProperties.SetName(button, $"{name} color");
+            button.Click += (_, _) => OpenPicker(part, name, about);
+            Parts.Children.Add(button);
+            _parts[part] = (button, swatch);
+        }
+        // Every color goes through the whole window, so dragging shows as many as it has time for and not each one.
+        _dragging.Tick += (_, _) => ShowPicked(save: false);
+        Picker.Picked += color =>
+        {
+            _picked = color;
+            _dragging.Start();
+        };
+        Picker.Reset += () =>
+        {
+            _picked = null;
+            AppServices.Current.UpdateAppearance(a => a.Colors.Remove(_part));
+            PickerPopup.IsOpen = false;
+        };
 
         ShowChosen();
         Appearance.Changed += ShowChosen;
@@ -65,6 +111,15 @@ public partial class AppearanceSection : UserControl
         foreach (var (button, isChosen) in _choices)
             button.IsChecked = isChosen(now);
         GlowToggle.IsChecked = now.HeatGlow;
+        foreach (var (part, (_, swatch)) in _parts)
+            swatch.Background = Palette.Brush(Appearance.Look.Of(part));
+        ResetColors.IsEnabled = now.Colors.Count > 0;
+        OwnNote.Text = now.Colors.Count > 0
+            ? $"Your own colors, based on {Appearance.Look.Name}. Choosing a look or a set of colors above replaces them."
+            : "Click a color to change it.";
+        Unreadable.Visibility = Appearance.Look.IsReadable ? Visibility.Collapsed : Visibility.Visible;
+        var card = Appearance.Look.Card;
+        Unreadable.Foreground = new Rgb(card.R, card.G, card.B).IsLight ? Brushes.Black : Brushes.White;
         foreach (RadioButton icon in Icons.Children)
             ((Image)((Panel)icon.Content).Children[0]).Source = AppIcon.Image((AppIconKind)icon.Tag, now.IconTone);
         // The thermometer has its own colors.
@@ -72,6 +127,36 @@ public partial class AppearanceSection : UserControl
         foreach (RadioButton tone in Tones.Children)
             ((Image)((Panel)tone.Content).Children[0]).Source = AppIcon.Image(now.Icon, (AppIconTone)tone.Tag);
     }
+
+    private void OpenPicker(ColorPart part, string name, string about)
+    {
+        _part = part;
+        Picker.Show(name, about, Appearance.Look.Of(part), Appearance.Settings.Colors.ContainsKey(part));
+        PickerPopup.PlacementTarget = _parts[part].Button;
+        PickerPopup.IsOpen = true;
+    }
+
+    private void ShowPicked(bool save)
+    {
+        _dragging.Stop();
+        if (_picked == null && !save)
+            return;
+        var picked = _picked;
+        _picked = null;
+        AppServices.Current.UpdateAppearance(a =>
+        {
+            if (picked is { } c)
+                a.Colors[_part] = c.ToString();
+        }, save);
+    }
+
+    private void OnPickerClosed(object? sender, EventArgs e)
+    {
+        ShowPicked(save: true);
+        _parts[_part].Button.IsChecked = false;
+    }
+
+    private void OnResetColors(object sender, RoutedEventArgs e) => AppServices.Current.UpdateAppearance(a => a.Colors.Clear());
 
     private void OnGlow(object sender, RoutedEventArgs e) => AppServices.Current.UpdateAppearance(a => a.HeatGlow = GlowToggle.IsChecked == true);
 

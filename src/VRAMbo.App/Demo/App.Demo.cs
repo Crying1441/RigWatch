@@ -13,6 +13,7 @@ namespace VRAMbo.App;
 /// <item>--capture &lt;folder&gt; saves a picture of every page; --pages dashboard,models limits it.</item>
 /// <item>--hotter 25 makes the made-up graphics card that much warmer.</item>
 /// <item>--looks all or --looks JungleNight,Daylight repeats that for each look, in a folder of its own.</item>
+/// <item>--own Background=#7A0000,Text=#FFFFFF changes single colors of the current look.</item>
 /// <item>--tour &lt;file.mp4&gt; --ffmpeg &lt;ffmpeg.exe&gt; records the demo video.</item>
 /// <item>--hover &lt;file.txt&gt; measures how smoothly the Insights graphs follow the mouse. This one is on the screen for a few
 /// seconds per graph, because Windows doesn't draw what is off it.</item>
@@ -58,6 +59,14 @@ public partial class App
             {
                 await Task.Delay(5000);
                 var looks = Option("--looks") is { } names ? names == "all" ? Enum.GetNames<AppTheme>() : names.Split(',') : null;
+                if (Option("--own") is { } own)
+                {
+                    AppServices.Current.UpdateAppearance(a =>
+                    {
+                        foreach (var pair in own.Split(','))
+                            a.Colors[Enum.Parse<ColorPart>(pair.Split('=')[0])] = pair.Split('=')[1];
+                    });
+                }
                 if (looks == null)
                     await CaptureAsync(dir);
                 foreach (var name in looks ?? Array.Empty<string>())
@@ -190,6 +199,12 @@ public partial class App
             window.Navigate("dashboard");
             await Task.Delay(500);
             Demo.Pictures.Save(Demo.Pictures.CardList(window.Page<Views.DashboardPage>()), scale, Path.Combine(dir, "customize.png"));
+        }
+        if (only == null || only.Contains("picker"))
+        {
+            window.Navigate("settings");
+            await Task.Delay(500);
+            Demo.Pictures.Save(Demo.Pictures.ColorPicker(window.Page<Views.SettingsPage>()), scale, Path.Combine(dir, "picker.png"));
         }
         if (only == null || only.Contains("overlay"))
         {

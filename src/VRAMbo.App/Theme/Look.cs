@@ -7,7 +7,7 @@ namespace VRAMbo.App.Theme;
 /// One set of colors. Every color is also a brush in the app's resources, as "Rw" + name + "Brush", which XAML uses with
 /// DynamicResource so that it follows a change.
 /// </summary>
-public sealed record Look
+public sealed partial record Look
 {
     public required AppTheme Theme { get; init; }
     public required string Name { get; init; }
@@ -83,11 +83,22 @@ public sealed record Look
     /// </summary>
     public (Color Heat, Color Power, Color Use)? Cards { get; init; }
 
+    /// <summary>Colors the user picked for the same three groups. They go before <see cref="Cards"/>.</summary>
+    public Color? OwnHeat { get; init; }
+    public Color? OwnPower { get; init; }
+    public Color? OwnUse { get; init; }
+
+    /// <summary>Buttons and switches have the accent color chosen in Windows.</summary>
+    public bool SystemAccent { get; init; }
+
+    /// <summary>The text of buttons, lists and boxes has the look's text color too, not the library's black or white.</summary>
+    public bool TintsControls { get; init; }
+
     private static Color C(string hex) => Palette.Hex(hex);
 
     public static readonly Look Default = new()
     {
-        Theme = AppTheme.Default, Name = "Default", DisplayFont = "Segoe UI Variable Display, Segoe UI",
+        Theme = AppTheme.Default, Name = "Default", SystemAccent = true, DisplayFont = "Segoe UI Variable Display, Segoe UI",
         Ground = C("#F20F1115"), Page = C("#0F1115"), PageEdge = C("#1B1F28"),
         Card = C("#171A21"), CardHover = C("#1D212A"), Border = C("#262B36"), Grid = C("#222733"), Track = C("#262B36"),
         Text = C("#E6E8EE"), TextSecondary = C("#9AA3B2"), TextMuted = C("#6B7280"), Accent = C("#22D3EE"),
@@ -128,13 +139,13 @@ public sealed record Look
     {
         Theme = AppTheme.QuietGray, Name = "Quiet gray",
         Ground = C("#212225"), Card = C("#2B2C30"), CardHover = C("#323338"), Border = C("#3B3D42"), Grid = C("#36383D"), Track = C("#1B1C1E"),
-        Text = C("#F3F3F4"), TextSecondary = C("#AEB1B8"), TextMuted = C("#989BA3"), Accent = C("#D3D5DA"),
-        Ok = C("#B9BCC3"), Warn = C("#FFB938"), Crit = C("#FF6F61"), OnStatus = C("#1B1206"),
-        Session = C("#D3D5DA"), OnSession = C("#1B1C1F"), SessionSoft = C("#303136"), SessionEdge = C("#4B4D53"), Second = C("#7C8088"),
-        Raised = C("#323338"), Well = C("#1B1C1E"), Hover = C("#2C2D31"), Selected = C("#3D3F45"), SelectedInk = C("#FFFFFF"),
-        Pill = C("#2B2C30"), Segment = C("#3D3F45"), SegmentHover = C("#2C2D31"), SegmentInk = C("#FFFFFF"), LineStrong = C("#5A5D64"),
-        Notice = C("#38301C"), NoticeEdge = C("#5F5126"), StatusBox = C("#2B2C30"), Trace = C("#2F3035"), Glow = 0.34,
-        Cards = (C("#B9BCC3"), C("#B9BCC3"), C("#B9BCC3")),
+        Text = C("#FFB938"), TextSecondary = C("#D3A55A"), TextMuted = C("#B8935A"), Accent = C("#FFB938"),
+        Ok = C("#FFB938"), Warn = C("#FF7A6B"), Crit = C("#FF4538"), OnStatus = C("#1B1206"),
+        Session = C("#FFB938"), OnSession = C("#1B1206"), SessionSoft = C("#38332A"), SessionEdge = C("#6B5630"), Second = C("#7C8088"),
+        Raised = C("#323338"), Well = C("#1B1C1E"), Hover = C("#2C2D31"), Selected = C("#3D3F45"), SelectedInk = C("#FFB938"),
+        Pill = C("#2B2C30"), Segment = C("#3D3F45"), SegmentHover = C("#2C2D31"), SegmentInk = C("#FFB938"), LineStrong = C("#5A5D64"),
+        Notice = C("#3A2624"), NoticeEdge = C("#6B3A34"), StatusBox = C("#2B2C30"), Trace = C("#2F3035"), Glow = 0.34, TintsControls = true,
+        Cards = (C("#FFB938"), C("#FFB938"), C("#FFB938")),
     };
 
     public static readonly Look Daylight = new()

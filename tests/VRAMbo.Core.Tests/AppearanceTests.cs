@@ -41,7 +41,7 @@ public sealed class AppearanceTests
                 Appearance = new()
                 {
                     Theme = AppTheme.Daylight, Icon = AppIconKind.TiedV, IconTone = AppIconTone.Violet, Menu = MenuStyle.Hidden, SmallMenu = MenuStyle.Hidden,
-                    MenuWidth = 250, Background = BackgroundStyle.Circuit, HeatGlow = true, Dashboard = DashboardLayout.MemoryFirst, TrayShowsIcon = true,
+                    Colors = new() { [ColorPart.Background] = "#FF0000", [ColorPart.Load] = "#00FF7F" }, MenuWidth = 250, Background = BackgroundStyle.Circuit, HeatGlow = true, Dashboard = DashboardLayout.MemoryFirst, TrayShowsIcon = true,
                 },
             };
             SettingsStore.Save(settings, path);
@@ -65,6 +65,45 @@ public sealed class AppearanceTests
         Assert.Equal((AppTheme.Default, AppIconKind.Thermometer, MenuStyle.Full), (s.Appearance.Theme, s.Appearance.Icon, s.Appearance.Menu));
         Assert.Equal(MenuStyle.Slim, s.Appearance.SmallMenu);
         Assert.Equal(AppearanceSettings.MaxMenuWidth, s.Appearance.MenuWidth);
+    }
+
+    [Theory]
+    [InlineData("""{ "Background": "f00", "text": "#12ab9F", "Sky": "#000000", "7": 5, "Cards": "red", "Accent": null, "Load": { "a": 1 } }""", "Background=#FF0000,Text=#12AB9F")]
+    [InlineData("null", "")]
+    [InlineData("[1, 2]", "")]
+    [InlineData("\"red\"", "")]
+    public void Colors_that_cannot_be_read_are_left_out(string colors, string kept)
+    {
+        var s = FromFile("{ \"PollSeconds\": 3, \"Appearance\": { \"Colors\": " + colors + ", \"HeatGlow\": true } }");
+        Assert.Equal((3, true), (s.PollSeconds, s.Appearance.HeatGlow));
+        Assert.Equal(kept, string.Join(',', s.Appearance.Colors.OrderBy(c => c.Key).Select(c => $"{c.Key}={c.Value}")));
+    }
+
+    [Fact]
+    public void Own_colors_are_a_change_until_a_set_of_colors_is_chosen()
+    {
+        var a = new AppearanceSettings { Colors = { [ColorPart.Text] = "#FFFFFF" } };
+        Assert.False(a.Matches(AppearanceSettings.Preset(AppTheme.Default)));
+        a.ChooseTheme(AppTheme.Default);
+        Assert.True(a.Matches(AppearanceSettings.Preset(AppTheme.Default)));
+        a.Colors[ColorPart.Text] = "#FFFFFF";
+        a.Use(AppearanceSettings.Preset(AppTheme.QuietGray));
+        Assert.Empty(a.Colors);
+    }
+
+    [Fact]
+    public void The_color_wheel_finds_the_way_back_to_every_color()
+    {
+        Assert.Equal(new Rgb(255, 0, 0), Rgb.FromHsv(0, 1, 1));
+        Assert.Equal(new Rgb(0, 255, 0), Rgb.FromHsv(120, 1, 1));
+        Assert.Equal(new Rgb(0, 0, 255), Rgb.FromHsv(-120, 1, 1));
+        for (var i = 0; i < 1 << 24; i += 4099)
+        {
+            var color = new Rgb((byte)(i >> 16), (byte)(i >> 8), (byte)i);
+            var (h, s, v) = color.ToHsv();
+            Assert.Equal(color, Rgb.FromHsv(h, s, v));
+        }
+        Assert.Equal(21, new Rgb(0, 0, 0).Contrast(new Rgb(255, 255, 255)), 3);
     }
 
     [Fact]

@@ -127,10 +127,10 @@ public static class Palette
     }
 
     /// <summary>The color of a reading that is shown on its own. Most looks only use three for these.</summary>
-    public static Color ForCard(string key) => Look.Cards is not { } cards ? For(key)
-        : key.Contains("temp", StringComparison.Ordinal) ? cards.Heat
-        : key.Contains(".fan.", StringComparison.Ordinal) || key.Contains("power", StringComparison.Ordinal) || key.Contains(".clock.", StringComparison.Ordinal) ? cards.Power
-        : cards.Use;
+    public static Color ForCard(string key) => key.Contains("temp", StringComparison.Ordinal) ? Look.OwnHeat ?? Look.Cards?.Heat ?? For(key)
+        : key.Contains(".fan.", StringComparison.Ordinal) || key.Contains("power", StringComparison.Ordinal) || key.Contains(".clock.", StringComparison.Ordinal)
+            ? Look.OwnPower ?? Look.Cards?.Power ?? For(key)
+        : Look.OwnUse ?? Look.Cards?.Use ?? For(key);
 
     /// <summary>The colors were picked for a dark background. On a light one they are darkened until lines stand out (3 to 1).</summary>
     private static Color Readable(Color c)
@@ -157,6 +157,13 @@ public static class Palette
         var b = new SolidColorBrush(c);
         b.Freeze();
         return b;
+    }
+
+    /// <summary>What a see-through color looks like on another one.</summary>
+    public static Color Over(Color top, Color below)
+    {
+        byte Mix(byte a, byte b) => (byte)(b + (a - b) * top.A / 255);
+        return Color.FromRgb(Mix(top.R, below.R), Mix(top.G, below.G), Mix(top.B, below.B));
     }
 
     public static SpColor Sp(Color c, byte? alpha = null) => new(c.R, c.G, c.B, alpha ?? c.A);

@@ -6,6 +6,9 @@ namespace VRAMbo.Core.Settings;
 /// <summary>The sets of colors. Default is how the app looked before there was a choice.</summary>
 public enum AppTheme { Default, JungleNight, BlueBoard, QuietGray, Daylight }
 
+/// <summary>What the user can give a color of their own. Shades that belong to one of these are worked out from it.</summary>
+public enum ColorPart { Background, Cards, Text, Accent, Models, OtherPrograms, Temperatures, Power, Load, Normal, Warning, Critical }
+
 public enum AppIconKind { Thermometer, HeadbandChip, MemoryStack, TiedV, LevelChip }
 
 /// <summary>The color of the icon. The thermometer only comes in its own.</summary>
@@ -23,6 +26,10 @@ public sealed class AppearanceSettings
     public const double MinMenuWidth = 170, MaxMenuWidth = 340, UsualMenuWidth = 216;
 
     [JsonConverter(typeof(LenientEnumConverter<AppTheme>))] public AppTheme Theme { get; set; }
+
+    /// <summary>Colors the user picked, as #RRGGBB, in place of the theme's.</summary>
+    [JsonConverter(typeof(OwnColorsConverter))] public Dictionary<ColorPart, string> Colors { get; set; } = new();
+
     [JsonConverter(typeof(LenientEnumConverter<AppIconKind>))] public AppIconKind Icon { get; set; }
     [JsonConverter(typeof(LenientEnumConverter<AppIconTone>))] public AppIconTone IconTone { get; set; }
     [JsonConverter(typeof(LenientEnumConverter<MenuStyle>))] public MenuStyle Menu { get; set; }
@@ -65,13 +72,22 @@ public sealed class AppearanceSettings
     {
         (Theme, Icon, IconTone, Menu, SmallMenu) = (preset.Theme, preset.Icon, preset.IconTone, preset.Menu, preset.SmallMenu);
         (Background, HeatGlow, Dashboard) = (preset.Background, preset.HeatGlow, preset.Dashboard);
+        Colors = new(preset.Colors);
     }
 
     /// <summary>True while nothing a preset decides was changed. The menu button doesn't count: it is meant to be used.</summary>
     public bool Matches(AppearanceSettings preset) =>
         (Theme, Icon, Background, HeatGlow, Dashboard) == (preset.Theme, preset.Icon, preset.Background, preset.HeatGlow, preset.Dashboard)
+        && Colors.Count == 0
         && (Icon == AppIconKind.Thermometer || IconTone == preset.IconTone)
         && (Menu == preset.Menu || Menu == MenuStyle.Full || Menu == preset.SmallMenu);
+
+    /// <summary>A theme as it comes, without colors of the user's own.</summary>
+    public void ChooseTheme(AppTheme theme)
+    {
+        Theme = theme;
+        Colors.Clear();
+    }
 
     /// <summary>The menu button: full, or back to the smaller menu used last.</summary>
     public void ToggleMenu() => Menu = Menu == MenuStyle.Full ? SmallMenu : MenuStyle.Full;
@@ -85,6 +101,7 @@ public sealed class AppearanceSettings
 
     internal void Normalize()
     {
+        Colors ??= new();
         MenuWidth = double.IsFinite(MenuWidth) ? Math.Clamp(MenuWidth, MinMenuWidth, MaxMenuWidth) : UsualMenuWidth;
         if (SmallMenu == MenuStyle.Full)
             SmallMenu = MenuStyle.Slim;

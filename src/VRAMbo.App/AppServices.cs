@@ -81,10 +81,12 @@ public sealed class AppServices
     }
 
     /// <summary>Changes only how the app looks, right away. Nothing that is measured depends on it.</summary>
-    public void UpdateAppearance(Action<AppearanceSettings> change)
+    /// <param name="save">False while a color is being dragged, to not write the file many times a second.</param>
+    public void UpdateAppearance(Action<AppearanceSettings> change, bool save = true)
     {
         change(Settings.Appearance);
-        SettingsStore.Save(Settings);
+        if (save)
+            SettingsStore.Save(Settings);
         Theme.Appearance.Apply(Settings.Appearance);
     }
 

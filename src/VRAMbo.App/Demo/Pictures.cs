@@ -35,6 +35,18 @@ internal static class Pictures
         return list;
     }
 
+    /// <summary>The color picker without opening it, for the same reason.</summary>
+    public static FrameworkElement ColorPicker(SettingsPage page)
+    {
+        var picker = Inside<AppearanceSection>(page).First().Picker;
+        var color = Theme.Appearance.Look.Of(Core.Settings.ColorPart.Accent);
+        picker.Show("Accent", "Buttons, switches and what is selected.", color, true);
+        picker.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        picker.Arrange(new Rect(picker.DesiredSize));
+        picker.UpdateLayout();
+        return picker;
+    }
+
     public static OverlayWindow OpenOverlay()
     {
         var overlay = new OverlayWindow(() => { });

@@ -14,6 +14,7 @@ public static class Appearance
         .Where(p => p.PropertyType == typeof(Color)).ToArray();
 
     private static ResourceDictionary? _colors;
+    private static (bool IsLight, Color? Accent) _library;
 
     public static Look Look { get; private set; } = Look.Default;
 
@@ -28,7 +29,7 @@ public static class Appearance
     public static void Apply(AppearanceSettings settings)
     {
         Settings = settings;
-        var look = Look.Of(settings.Theme);
+        var look = Look.Of(settings);
         if (_colors == null || look != Look)
             Use(look);
         Changed?.Invoke();
@@ -47,21 +48,47 @@ public static class Appearance
 
         // Buttons, lists and switches come from a library with a dark and a light set of its own. It copies the accent color
         // when the set is loaded, so the accent goes first and the set is loaded again after it.
-        if (_colors != null || look != Look.Default)
+        var library = resources.MergedDictionaries.OfType<ThemesDictionary>().First();
+        var wanted = (look.IsLight, look.SystemAccent ? (Color?)null : look.Accent);
+        if (wanted != _library)
         {
-            if (look == Look.Default)
+            _library = wanted;
+            if (look.SystemAccent)
                 ApplicationAccentColorManager.ApplySystemAccent();
             else
                 ApplicationAccentColorManager.Apply(look.Accent, look.Accent, look.Accent, look.Accent);
-            var library = resources.MergedDictionaries.OfType<ThemesDictionary>().First();
-            resources.MergedDictionaries[resources.MergedDictionaries.IndexOf(library)] =
-                new ThemesDictionary { Theme = look.IsLight ? ApplicationTheme.Light : ApplicationTheme.Dark };
+            var fresh = new ThemesDictionary { Theme = look.IsLight ? ApplicationTheme.Light : ApplicationTheme.Dark };
+            resources.MergedDictionaries[resources.MergedDictionaries.IndexOf(library)] = fresh;
+            library = fresh;
         }
+        // Where the text can't be read, the buttons still can, so there is a way back.
+        if (look.TintsControls && look.IsReadable)
+            Tint(library, colors, look);
 
         if (_colors != null)
             resources.MergedDictionaries[resources.MergedDictionaries.IndexOf(_colors)] = colors;
         else
             resources.MergedDictionaries.Add(colors);
         _colors = colors;
+    }
+
+    /// <summary>Every brush the library writes with has one of two colors, under many names.</summary>
+    private static void Tint(ResourceDictionary library, ResourceDictionary colors, Look look)
+    {
+        if (library["TextFillColorPrimaryBrush"] is not SolidColorBrush first || library["TextFillColorSecondaryBrush"] is not SolidColorBrush second)
+            return;
+        var (text, secondary) = (Palette.Brush(look.Text), Palette.Brush(look.TextSecondary));
+        foreach (var name in Names(library).Where(n => n.StartsWith("TextFillColor", StringComparison.Ordinal) || n.Contains("Foreground", StringComparison.Ordinal)).Distinct())
+        {
+            if (library[name] is SolidColorBrush brush)
+            {
+                if (brush.Color == first.Color)
+                    colors[name] = text;
+                else if (brush.Color == second.Color)
+                    colors[name] = secondary;
+            }
+        }
+
+        static IEnumerable<string> Names(ResourceDictionary d) => d.Keys.OfType<string>().Concat(d.MergedDictionaries.SelectMany(Names));
     }
 }

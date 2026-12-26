@@ -218,7 +218,7 @@ public sealed class TrayIcon : IDisposable
     private sealed class MenuColors : Forms.ProfessionalColorTable
     {
         private static Drawing.Color Bg => Gdi(Palette.Raised);
-        private static Drawing.Color Hover => Gdi(Appearance.Look.IsLight ? Appearance.Look.Selected : Appearance.Look.Segment);
+        private static Drawing.Color Hover => Gdi(Palette.Over(Appearance.Look.IsLight ? Appearance.Look.Selected : Appearance.Look.Segment, Palette.Raised));
         private static Drawing.Color Line => Gdi(Palette.Border);
 
         public override Drawing.Color ToolStripDropDownBackground => Bg;

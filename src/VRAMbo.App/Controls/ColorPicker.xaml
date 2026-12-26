@@ -1,0 +1,21 @@
+<UserControl x:Class="VRAMbo.App.Controls.ColorPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:VRAMbo.App.Controls">
+    <Border Background="{DynamicResource RwRaisedBrush}" BorderBrush="{DynamicResource RwLineStrongBrush}" BorderThickness="1" CornerRadius="10" Padding="16" Width="252">
+        <StackPanel>
+            <TextBlock x:Name="Heading" Style="{StaticResource RwSectionTitle}" Margin="0" />
+            <TextBlock x:Name="About" Style="{StaticResource RwCaption}" Margin="0,2,0,12" />
+            <controls:ColorWheel x:Name="Wheel" Width="182" Height="182" AutomationProperties.Name="Color wheel" />
+            <TextBlock Text="Brightness" Style="{StaticResource RwCaption}" Margin="0,12,0,2" />
+            <controls:BrightnessBar x:Name="Bar" Height="20" AutomationProperties.Name="Brightness" />
+            <DockPanel Margin="0,12,0,0">
+                <Border x:Name="Sample" Width="34" Height="34" CornerRadius="6" BorderBrush="{DynamicResource RwLineStrongBrush}" BorderThickness="1" Margin="0,0,8,0" />
+                <ui:TextBox x:Name="Code" MaxLength="7" ClearButtonEnabled="False" AutomationProperties.Name="Color code, such as #FF0000"
+                            ToolTip="A color code, such as #FF0000" TextChanged="OnCodeTyped" />
+            </DockPanel>
+            <ui:Button x:Name="ResetButton" Content="Back to the original color" HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="OnReset" />
+        </StackPanel>
+    </Border>
+</UserControl>

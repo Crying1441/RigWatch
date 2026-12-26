@@ -1,7 +1,8 @@
 <UserControl x:Class="VRAMbo.App.Views.AppearanceSection"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:controls="clr-namespace:VRAMbo.App.Controls">
     <UserControl.Resources>
         <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource RwCaption}">
             <Setter Property="FontSize" Value="13" />
@@ -28,6 +29,21 @@
                 <TextBlock Text="Colors" Style="{StaticResource Label}" />
                 <WrapPanel x:Name="Themes" />
             </DockPanel>
+            <DockPanel Margin="0,0,0,12">
+                <TextBlock Text="Your own colors" Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,9,0,0" />
+                <StackPanel>
+                    <WrapPanel x:Name="Parts" />
+                    <TextBlock x:Name="Unreadable" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"
+                               Text="The text is hard to read on this background or these cards. Pick a lighter or darker color for one of them." />
+                    <DockPanel>
+                        <ui:Button x:Name="ResetColors" DockPanel.Dock="Left" Content="Reset all" Margin="0,0,12,0" Click="OnResetColors" />
+                        <TextBlock x:Name="OwnNote" Style="{StaticResource RwCaption}" VerticalAlignment="Center" />
+                    </DockPanel>
+                </StackPanel>
+            </DockPanel>
+            <Popup x:Name="PickerPopup" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" VerticalOffset="4" Closed="OnPickerClosed">
+                <controls:ColorPicker x:Name="Picker" />
+            </Popup>
             <DockPanel Margin="0,0,0,12">
                 <TextBlock Text="Icon" Style="{StaticResource Label}" />
                 <WrapPanel x:Name="Icons" />
