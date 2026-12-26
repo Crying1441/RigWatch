@@ -1,0 +1,69 @@
+<UserControl x:Class="VRAMbo.App.Views.EventsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid Margin="28,20,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="Events" Style="{StaticResource RwPageTitle}" />
+            <TextBlock Text="Alerts, throttling, sensor problems and LLM sessions. Double-click an event to see it in History."
+                       Style="{StaticResource RwMuted}" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <WrapPanel Grid.Row="1" Margin="0,0,0,12">
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="Severity" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                <ComboBox x:Name="SeverityCombo" Width="160" SelectionChanged="OnFilterChanged">
+                    <ComboBoxItem Content="All" Tag="0" IsSelected="True" />
+                    <ComboBoxItem Content="Warning and above" Tag="1" />
+                    <ComboBoxItem Content="Critical only" Tag="2" />
+                </ComboBox>
+            </StackPanel>
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="Sensor" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                <ComboBox x:Name="SensorCombo" Width="220" DisplayMemberPath="Name" SelectedValuePath="Key"
+                          SelectionChanged="OnFilterChanged" />
+            </StackPanel>
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="Time range" Style="{StaticResource RwCaption}" Margin="0,0,0,4" />
+                <ComboBox x:Name="RangeCombo" Width="150" SelectionChanged="OnFilterChanged">
+                    <ComboBoxItem Content="Last 24 hours" Tag="1" />
+                    <ComboBoxItem Content="Last 7 days" Tag="7" IsSelected="True" />
+                    <ComboBoxItem Content="Last 30 days" Tag="30" />
+                    <ComboBoxItem Content="All time" Tag="0" />
+                </ComboBox>
+            </StackPanel>
+            <ui:Button Content="Refresh" Icon="{ui:SymbolIcon ArrowClockwise20}" VerticalAlignment="Bottom" Click="OnRefresh" />
+        </WrapPanel>
+
+        <Border Grid.Row="2" Style="{StaticResource RwCard}" Padding="4">
+            <Grid>
+                <DataGrid x:Name="Grid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                          GridLinesVisibility="None" Background="Transparent" BorderThickness="0" CanUserAddRows="False"
+                          MouseDoubleClick="OnRowDoubleClick">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="30">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Ellipse Width="9" Height="9" Fill="{Binding SeverityBrush}" HorizontalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="160" />
+                        <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="90" />
+                        <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="120" />
+                        <DataGridTextColumn Header="Sensor" Binding="{Binding Sensor}" Width="170" />
+                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="EmptyText" Text="No events match these filters." Style="{StaticResource RwMuted}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

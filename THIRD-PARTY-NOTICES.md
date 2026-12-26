@@ -1,6 +1,6 @@
-# Third-party software in RigWatch
+# Third-party software in VRAMbo
 
-RigWatch is MIT licensed (see `LICENSE`). RigWatch.exe also contains the open-source components below, unmodified. Their full license texts are in the `licenses` folder and, inside the app, under Settings, About.
+VRAMbo is MIT licensed (see `LICENSE`). VRAMbo.exe also contains the open-source components below, unmodified. Their full license texts are in the `licenses` folder and, inside the app, under Settings, About.
 
 | Component | Used for | License | Source |
 |---|---|---|---|
@@ -22,7 +22,7 @@ RigWatch is MIT licensed (see `LICENSE`). RigWatch.exe also contains the open-so
 
 The source code of every component, including those under the MPL and LGPL, is available at the addresses above.
 
-**No driver is included.** The PawnIO modules are small instruction files inside LibreHardwareMonitorLib. They do nothing unless the PawnIO driver is installed, which RigWatch never does.
+**No driver is included.** The PawnIO modules are small instruction files inside LibreHardwareMonitorLib. They do nothing unless the PawnIO driver is installed, which VRAMbo never does.
 
 Copyright notices for the MIT components without a file of their own:
 
@@ -36,4 +36,4 @@ Copyright notices for the MIT components without a file of their own:
 
 The text of the MIT license is the same as in `LICENSE`, with these names in the copyright line.
 
-RigWatch works with LM Studio, Ollama, Unsloth and other apps but is not affiliated with them, or with NVIDIA, AMD, Intel or Discord.
+VRAMbo works with LM Studio, Ollama, Unsloth and other apps but is not affiliated with them, or with NVIDIA, AMD, Intel or Discord.

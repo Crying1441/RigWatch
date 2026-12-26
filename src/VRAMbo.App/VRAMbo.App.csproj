@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\VRAMbo.Core\VRAMbo.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="ScottPlot.WPF" Version="5.1.59" />
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms is used only for the tray NotifyIcon. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>VRAMbo</AssemblyName>
+    <RootNamespace>VRAMbo.App</RootNamespace>
+    <NoWarn>$(NoWarn);NU1701;WFO0003</NoWarn>
+    <!-- Both trade a little speed that a monitor doesn't need for less memory. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <ApplicationIcon>Assets\VRAMbo.ico</ApplicationIcon>
+    <Version>2.8.0</Version>
+    <Product>VRAMbo</Product>
+    <Description>Hardware monitor for people who run local LLMs</Description>
+    <Copyright>Copyright (c) 2026 Crying1441</Copyright>
+    <Company>Crying1441</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\VRAMbo.ico" />
+    <!-- Shown in Settings, so the licenses travel with the exe. -->
+    <Resource Include="..\..\LICENSE" Link="Assets\LICENSE" />
+    <Resource Include="..\..\THIRD-PARTY-NOTICES.md" Link="Assets\THIRD-PARTY-NOTICES.md" />
+    <Resource Include="..\..\licenses\*.txt" Link="Assets\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Demo)' != 'true'">
+    <Compile Remove="Demo\**" />
+  </ItemGroup>
+
+</Project>

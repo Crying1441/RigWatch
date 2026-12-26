@@ -22,7 +22,7 @@ It should say so when an app has too little data, and only name a winner when th
 
 ### Where it goes
 
-A sixth tab on the Insights page. The math belongs in `src/RigWatch.Core/Insights/`, next to `Efficiency.cs`, which already groups sessions by app and model.
+A sixth tab on the Insights page. The math belongs in `src/VRAMbo.Core/Insights/`, next to `Efficiency.cs`, which already groups sessions by app and model.
 
 ### Worth knowing before starting
 

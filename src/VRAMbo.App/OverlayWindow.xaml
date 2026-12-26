@@ -1,0 +1,33 @@
+<Window x:Class="VRAMbo.App.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="VRAMbo overlay" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" Focusable="False" ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight" WindowStartupLocation="Manual" MouseLeftButtonDown="OnDrag">
+    <Border x:Name="Panel" CornerRadius="9" Padding="12,8">
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="Open VRAMbo" Click="OnOpen" />
+                <MenuItem Header="Let clicks pass through" Click="OnClickThrough"
+                          ToolTip="Turn this off again from the VRAMbo tray icon" />
+                <MenuItem Header="Hide overlay" Click="OnHide" />
+            </ContextMenu>
+        </Border.ContextMenu>
+        <ItemsControl x:Name="Rows" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="0,1.5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" MinWidth="58" />
+                            <ColumnDefinition Width="*" MinWidth="86" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Label}" FontSize="12.5" Foreground="{StaticResource RwTextSecondaryBrush}" VerticalAlignment="Center"
+                                   Margin="0,0,14,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13.5" FontWeight="SemiBold" Foreground="{Binding Brush}"
+                                   TextAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Border>
+</Window>

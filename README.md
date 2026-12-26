@@ -1,16 +1,16 @@
-# RigWatch
+# VRAMbo
 
-**See what local LLMs do to your PC.** RigWatch is a Windows hardware monitor that also knows which model is loaded, how fast it replies, what it costs to run, and whether the next one will fit.
+**See what local LLMs do to your PC.** VRAMbo is a Windows hardware monitor that also knows which model is loaded, how fast it replies, what it costs to run, and whether the next one will fit.
 
 Works with LM Studio, Ollama, Unsloth, Strata, Basalt and llama.cpp on NVIDIA graphics cards. AMD and Intel cards are supported too, but haven't been tested on real ones yet. Free and open source, with no account, no telemetry and no driver to install.
 
-[![RigWatch in motion: live dashboard, two years of history, models that fit, sessions compared, insights and the overlay](docs/demo.gif)](docs/demo.mp4)
+[![VRAMbo in motion: live dashboard, two years of history, models that fit, sessions compared, insights and the overlay](docs/demo.gif)](docs/demo.mp4)
 
 <p align="center"><a href="docs/demo.mp4">Full video</a> · recorded in the app with made-up data</p>
 
-**[Download RigWatch.exe](https://github.com/Crying1441/RigWatch/releases/latest)** and run it. There is nothing to install.
+**[Download VRAMbo.exe](https://github.com/Crying1441/VRAMbo/releases/latest)** and run it. There is nothing to install.
 
-> RigWatch is a small weekend project, made and maintained by just me. If you find a bug or something is confusing, please [open an issue](https://github.com/Crying1441/RigWatch/issues) and I'll look at it when I can.
+> VRAMbo is a small weekend project, made and maintained by just me. If you find a bug or something is confusing, please [open an issue](https://github.com/Crying1441/VRAMbo/issues) and I'll look at it when I can.
 
 ## Highlights
 
@@ -40,7 +40,7 @@ What fills your VRAM right now, and a verdict on each downloaded model: fits, ti
 
 ![Two sessions of the same model in different apps, compared](docs/sessions-compare.png)
 
-RigWatch notices when a model starts working and files the run under the right app, even though several apps share the same engine. Playing a game while LM Studio sits in the tray doesn't count.
+VRAMbo notices when a model starts working and files the run under the right app, even though several apps share the same engine. Playing a game while LM Studio sits in the tray doesn't count.
 
 ### Insights
 
@@ -75,16 +75,18 @@ In Windows, on your phone through [ntfy](https://ntfy.sh), or in Discord through
 - your own limits on any sensor
 - a recap when a session ends, and Discord updates at any interval from 10 seconds to 30 days
 
-RigWatch only watches. It never unloads a model or changes a setting on your hardware.
+VRAMbo only watches. It never unloads a model or changes a setting on your hardware.
 
 ## Install
 
-1. Download `RigWatch.exe` from the [latest release](https://github.com/Crying1441/RigWatch/releases/latest).
+1. Download `VRAMbo.exe` from the [latest release](https://github.com/Crying1441/VRAMbo/releases/latest).
 2. Put it in any folder you like and run it. It is one file and needs no installer, no .NET and no administrator rights.
 
-Windows may warn that it protected your PC, because the exe isn't signed: signing certificates cost money every year. If you're fine with that, choose **More info**, then **Run anyway**. Each release lists the file's SHA-256, which you can compare with the output of `Get-FileHash RigWatch.exe` in PowerShell. You can also build it yourself, as described below.
+Windows may warn that it protected your PC, because the exe isn't signed: signing certificates cost money every year. If you're fine with that, choose **More info**, then **Run anyway**. Each release lists the file's SHA-256, which you can compare with the output of `Get-FileHash VRAMbo.exe` in PowerShell. You can also build it yourself, as described below.
 
-RigWatch doesn't look for updates. To update, exit it from the tray icon and replace the file. To remove it, turn off "Start RigWatch when I sign in" in Settings if you used it, then delete the exe and the folder `%LOCALAPPDATA%\RigWatch`, which holds your history and settings.
+VRAMbo doesn't look for updates. To update, exit it from the tray icon and replace the file. To remove it, turn off "Start VRAMbo when I sign in" in Settings if you used it, then delete the exe and the folder `%LOCALAPPDATA%\VRAMbo`, which holds your history and settings.
+
+**Coming from RigWatch?** That was VRAMbo's name up to version 2.7. Quit RigWatch, start VRAMbo, and it takes over your history and settings. Then delete `RigWatch.exe`.
 
 ### Build it yourself
 
@@ -94,13 +96,13 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). F
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-This builds one self-contained `RigWatch.exe` in `%LOCALAPPDATA%\Programs\RigWatch` and adds a Start menu shortcut. Add `-StartWithWindows` to start it in the tray when you sign in, or `-Uninstall` to remove it.
+This builds one self-contained `VRAMbo.exe` in `%LOCALAPPDATA%\Programs\VRAMbo` and adds a Start menu shortcut. Add `-StartWithWindows` to start it in the tray when you sign in, or `-Uninstall` to remove it.
 
 ### CPU, motherboard and drive temperatures
 
-These are optional and off by default, because Windows only allows them through a kernel driver. RigWatch doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run RigWatch as administrator.
+These are optional and off by default, because Windows only allows them through a kernel driver. VRAMbo doesn't include one, and neither the app nor `setup.ps1` will install one. If you want these readings, you install [PawnIO](https://pawnio.eu) yourself, turn the sensors on in Settings and run VRAMbo as administrator.
 
-Some games' anti-cheat checks which drivers are installed, even while RigWatch is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
+Some games' anti-cheat checks which drivers are installed, even while VRAMbo is closed. PawnIO shouldn't be a problem, but it hasn't been tested with any anti-cheat, so nobody can promise it won't get you flagged. If you play games with anti-cheat, leave this off.
 
 ## What works with what
 
@@ -115,7 +117,7 @@ Some games' anti-cheat checks which drivers are installed, even while RigWatch i
 | Token speed | yes | yes | yes | yes, unless it needs an API key | with `--metrics`, unless it needs an API key | no | no |
 | "Will it fit?" | yes | no | no | no | no | yes | no |
 
-"Others" are matched by program name (Settings, LLM runtimes). RigWatch never looks for or uses an app's API key.
+"Others" are matched by program name (Settings, LLM runtimes). VRAMbo never looks for or uses an app's API key.
 
 What each make of GPU reports:
 
@@ -145,7 +147,7 @@ AMD and Intel support follows their drivers' documented sensors but has not been
 
 Worth knowing:
 
-- Drivers and firmware reserve a little memory, so a 16 GB card has about 15.9 GB usable. RigWatch shows the fitted size and bases percentages on the usable size. Hover over the value for both.
+- Drivers and firmware reserve a little memory, so a 16 GB card has about 15.9 GB usable. VRAMbo shows the fitted size and bases percentages on the usable size. Hover over the value for both.
 - "Will it fit?" adds 1.5 GB to the file size for models you haven't loaded yet. The real figure depends on context length and architecture, which is why it is replaced by a measurement as soon as there is one.
 - History also has more detailed readings, such as memory clock or P-core load, under "More detail". They can have alerts too.
 - "Speed vs. context" needs the full length of a chat with each reply. LM Studio, Unsloth, Strata and Basalt give it; llama.cpp's `--metrics` page doesn't. If Strata's server needs a key, its log leaves the length out for prompts it read in no time, so those replies are skipped.
@@ -155,7 +157,7 @@ Worth knowing:
 
 ## Memory
 
-RigWatch shares a PC with models that need every gigabyte, so it is kept small. Measured with version 2.7 on a 64 GB PC with 90 sessions of history:
+VRAMbo shares a PC with models that need every gigabyte, so it is kept small. Measured with version 2.7 on a 64 GB PC with 90 sessions of history:
 
 | | RAM in use | VRAM |
 |---|---|---|
@@ -166,31 +168,31 @@ The window is drawn without the graphics card to keep VRAM free. If scrolling fe
 
 ## Privacy
 
-Everything stays on your PC, in `%LOCALAPPDATA%\RigWatch`, including your Discord webhook and ntfy topic. The history also holds the names of programs that used at least 0.1 GB of VRAM, for the "VRAM by app" graph. Treat that folder's `settings.json` like a password file and don't share it. Messages leave out your PC's name unless you turn that on. The state you pick for electricity prices is only looked up in a list inside the app. RigWatch only goes online to send the ntfy or Discord messages you set up. It asks LLM apps for their status over this PC's own loopback address.
+Everything stays on your PC, in `%LOCALAPPDATA%\VRAMbo`, including your Discord webhook and ntfy topic. The history also holds the names of programs that used at least 0.1 GB of VRAM, for the "VRAM by app" graph. Treat that folder's `settings.json` like a password file and don't share it. Messages leave out your PC's name unless you turn that on. The state you pick for electricity prices is only looked up in a list inside the app. VRAMbo only goes online to send the ntfy or Discord messages you set up. It asks LLM apps for their status over this PC's own loopback address.
 
-LM Studio's log stream contains reply text next to the speed figures. RigWatch keeps the figures and discards the text as it reads. You can turn this off in Settings, LLM runtimes.
+LM Studio's log stream contains reply text next to the speed figures. VRAMbo keeps the figures and discards the text as it reads. You can turn this off in Settings, LLM runtimes.
 
 ## Development
 
 ```powershell
 dotnet build
 dotnet test
-.\tools\build-release.ps1 -OutDir dist\release   # one RigWatch.exe to give to other people
+.\tools\build-release.ps1 -OutDir dist\release   # one VRAMbo.exe to give to other people
 .\tools\measure-memory.ps1                      # RAM in the tray and with the window open
 ```
 
 `build-release.ps1` stops if the finished app or the repository contains a Discord webhook, your ntfy topic, user folder, PC name or git email, or if there is a driver, demo code or a package with a known security problem in the app.
 
-- `src/RigWatch.Core`: sensors, sampling, storage, alerts and LLM tracking, with no UI
-- `src/RigWatch.App`: the WPF app
-- `src/RigWatch.App/Demo`: takes the screenshots and records the video above. It isn't part of a normal build, only of one with `-p:Demo=true`.
-- `tests/RigWatch.Core.Tests`: unit tests
-- `tools/RigWatch.DemoSeed`: fills a folder with a year of made-up history. Point `RIGWATCH_DATA_DIR` at it to try the app without touching your own data.
+- `src/VRAMbo.Core`: sensors, sampling, storage, alerts and LLM tracking, with no UI
+- `src/VRAMbo.App`: the WPF app
+- `src/VRAMbo.App/Demo`: takes the screenshots and records the video above. It isn't part of a normal build, only of one with `-p:Demo=true`.
+- `tests/VRAMbo.Core.Tests`: unit tests
+- `tools/VRAMbo.DemoSeed`: fills a folder with a year of made-up history. Point `VRAMBO_DATA_DIR` at it to try the app without touching your own data.
 
 Ideas for later are in [FUTURE-IMPLEMENTATIONS.md](FUTURE-IMPLEMENTATIONS.md).
 
 ## License
 
-[MIT](LICENSE). RigWatch is built on other people's open-source work, listed with its licenses in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and in the app under Settings, About.
+[MIT](LICENSE). VRAMbo is built on other people's open-source work, listed with its licenses in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and in the app under Settings, About.
 
-RigWatch isn't affiliated with the makers of the apps and hardware it works with.
+VRAMbo isn't affiliated with the makers of the apps and hardware it works with.

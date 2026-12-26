@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Builds and installs RigWatch for the current user. Never installs a driver.
+    Builds and installs VRAMbo for the current user. Never installs a driver.
 
 .DESCRIPTION
-    - Publishes RigWatch as one self-contained RigWatch.exe (no .NET runtime needed) to %LOCALAPPDATA%\Programs\RigWatch.
+    - Publishes VRAMbo as one self-contained VRAMbo.exe (no .NET runtime needed) to %LOCALAPPDATA%\Programs\VRAMbo.
     - Adds a Start menu shortcut and, with -StartWithWindows, a per-user autostart entry (starts minimized to the tray).
 
 .EXAMPLE
@@ -15,34 +15,43 @@
 param(
     [switch]$StartWithWindows,
     [switch]$Uninstall,
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\RigWatch')
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\VRAMbo')
 )
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$exe = Join-Path $InstallDir 'RigWatch.exe'
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'RigWatch.lnk'
+$exe = Join-Path $InstallDir 'VRAMbo.exe'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'VRAMbo.lnk'
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+# What the app was called up to 2.7. VRAMbo takes over its history the first time it starts.
+$oldName = 'RigWatch'
 
 function Write-Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 
-function Stop-RigWatch {
-    $running = Get-Process RigWatch -ErrorAction SilentlyContinue
+function Stop-VRAMbo {
+    $running = Get-Process VRAMbo, $oldName -ErrorAction SilentlyContinue
     if ($running) {
-        Write-Host 'Closing the running RigWatch instance...'
+        Write-Host "Closing $($running.Name -join ', ')..."
         $running | Stop-Process -Force
         Start-Sleep -Seconds 1
     }
 }
 
+function Remove-OldInstall {
+    Remove-ItemProperty -Path $runKey -Name $oldName -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) "$oldName.lnk") -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $env:LOCALAPPDATA "Programs\$oldName\$oldName.exe") -Force -ErrorAction SilentlyContinue
+}
+
 if ($Uninstall) {
-    Write-Step 'Uninstalling RigWatch'
-    Stop-RigWatch
-    Remove-ItemProperty -Path $runKey -Name 'RigWatch' -ErrorAction SilentlyContinue
+    Write-Step 'Uninstalling VRAMbo'
+    Stop-VRAMbo
+    Remove-ItemProperty -Path $runKey -Name 'VRAMbo' -ErrorAction SilentlyContinue
     Remove-Item $shortcut -ErrorAction SilentlyContinue
     Remove-Item $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-OldInstall
     Write-Host "Removed the app, shortcut and autostart entry."
-    Write-Host "Your history is kept in $env:LOCALAPPDATA\RigWatch (delete that folder to remove it)."
+    Write-Host "Your history is kept in $env:LOCALAPPDATA\VRAMbo (delete that folder to remove it)."
     if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PawnIO') {
         Write-Host "The PawnIO driver is still on this PC. If nothing else needs it: winget uninstall --id namazso.PawnIO -e"
     }
@@ -56,9 +65,9 @@ if (-not ($sdks -match '^10\.')) {
     throw '.NET 10 SDK not found. Install it with: winget install Microsoft.DotNet.SDK.10'
 }
 
-Write-Step "Publishing RigWatch to $InstallDir"
-Stop-RigWatch
-dotnet publish (Join-Path $root 'src\RigWatch.App\RigWatch.App.csproj') -p:PublishProfile=SingleFile -o $InstallDir --nologo
+Write-Step "Publishing VRAMbo to $InstallDir"
+Stop-VRAMbo
+dotnet publish (Join-Path $root 'src\VRAMbo.App\VRAMbo.App.csproj') -p:PublishProfile=SingleFile -o $InstallDir --nologo
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
 
 Write-Step 'Creating Start menu shortcut'
@@ -66,16 +75,19 @@ $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($shortcut)
 $link.TargetPath = $exe
 $link.WorkingDirectory = $InstallDir
-$link.Description = 'RigWatch hardware and LLM thermal monitor'
+$link.Description = 'VRAMbo hardware and LLM thermal monitor'
 $link.Save()
+
+if (Get-ItemProperty -Path $runKey -Name $oldName -ErrorAction SilentlyContinue) { $StartWithWindows = $true }
+Remove-OldInstall
 
 if ($StartWithWindows) {
     Write-Step 'Enabling Start with Windows (minimized to tray)'
-    Set-ItemProperty -Path $runKey -Name 'RigWatch' -Value "`"$exe`" --minimized"
+    Set-ItemProperty -Path $runKey -Name 'VRAMbo' -Value "`"$exe`" --minimized"
 }
 
-Write-Host "`nRigWatch installed." -ForegroundColor Green
+Write-Host "`nVRAMbo installed." -ForegroundColor Green
 Write-Host "  App:      $exe"
-Write-Host "  Data:     $env:LOCALAPPDATA\RigWatch"
+Write-Host "  Data:     $env:LOCALAPPDATA\VRAMbo"
 Write-Host "  Start it from the Start menu, or run: & '$exe'"
-Write-Host "  CPU and board temperatures are off and need a driver that RigWatch does not install. Settings explains the choice."
+Write-Host "  CPU and board temperatures are off and need a driver that VRAMbo does not install. Settings explains the choice."
