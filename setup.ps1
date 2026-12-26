@@ -50,10 +50,10 @@ if ($Uninstall) {
 }
 
 # --- Build and install ----------------------------------------------------------------------------------------------
-Write-Step 'Checking the .NET 8 SDK'
+Write-Step 'Checking the .NET 10 SDK'
 $sdks = dotnet --list-sdks 2>$null
-if (-not ($sdks -match '^8\.')) {
-    throw '.NET 8 SDK not found. Install it with: winget install Microsoft.DotNet.SDK.8'
+if (-not ($sdks -match '^10\.')) {
+    throw '.NET 10 SDK not found. Install it with: winget install Microsoft.DotNet.SDK.10'
 }
 
 Write-Step "Publishing RigWatch to $InstallDir"

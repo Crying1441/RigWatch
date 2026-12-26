@@ -75,7 +75,7 @@ RigWatch only watches. It never unloads a model or changes a setting on your har
 
 ## Install
 
-You need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). From the project folder:
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). From the project folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -142,14 +142,14 @@ Worth knowing:
 
 ## Memory
 
-RigWatch shares a PC with models that need every gigabyte, so it is kept small. Measured with version 2.6 on a 64 GB PC with 90 sessions of history:
+RigWatch shares a PC with models that need every gigabyte, so it is kept small. Measured with version 2.7 on a 64 GB PC with 90 sessions of history:
 
 | | RAM in use | VRAM |
 |---|---|---|
 | In the tray | about 30 MB | 0 |
-| Window open | 110 to 130 MB | 0 |
+| Window open | 100 to 130 MB | 0 |
 
-The window is drawn without the graphics card to keep VRAM free. If scrolling feels slow, turn on "Draw the window with the graphics card" in Settings, App. Discord updates every 10 seconds make no measurable difference. The exe is about 190 MB because it isn't compressed: .NET would unpack a compressed one into RAM, which took about 85 MB more.
+The window is drawn without the graphics card to keep VRAM free. If scrolling feels slow, turn on "Draw the window with the graphics card" in Settings, App. Discord updates every 10 seconds make no measurable difference. The exe is about 200 MB because it isn't compressed: .NET would unpack a compressed one into RAM, which took about 85 MB more.
 
 ## Privacy
 

@@ -4,7 +4,7 @@ RigWatch is MIT licensed (see `LICENSE`). RigWatch.exe also contains the open-so
 
 | Component | Used for | License | Source |
 |---|---|---|---|
-| .NET 8 and Windows Desktop runtime | Running the app | MIT, `dotnet-runtime.txt` | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf, https://github.com/dotnet/winforms |
+| .NET 10 and Windows Desktop runtime | Running the app | MIT, `dotnet-runtime.txt` | https://github.com/dotnet/runtime, https://github.com/dotnet/wpf, https://github.com/dotnet/winforms |
 | WPF UI | Window style and controls | MIT, `wpf-ui.txt` | https://github.com/lepoco/wpfui |
 | CommunityToolkit.Mvvm | View models | MIT, `communitytoolkit.txt` | https://github.com/CommunityToolkit/dotnet |
 | ScottPlot | Charts | MIT, `scottplot.txt` | https://github.com/ScottPlot/ScottPlot |
